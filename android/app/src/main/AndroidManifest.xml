@@ -1,0 +1,114 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- WebDAV (Fastmail) und Direktweg. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Art des Netzes je Adresse (PLAN D26, R11) und „getaktet" (D9). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- „Im Hintergrund empfangen" (PLAN D27). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Name des WLANs für „Im Hintergrund in vertrauten WLANs empfangen" (PLAN D27).  Nur
+         „Während der Nutzung"; der Empfangsdienst trägt dafür zusätzlich die Art „location".  Die App
+         liest nie einen Standort. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Eigener Hotspot für „Mit Person in der Nähe teilen" (PLAN D42, Weg 2).  neverForLocation: die App leitet aus
+         WLAN-Daten nie einen Standort ab; damit braucht Android 13+ kein Standort-Recht. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation" />
+    <!-- Abruf beim Geräte-/Profilstart und Takt über den Neustart hinweg (PLAN D10). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- allowBackup/dataExtractionRules: Schlüssel und Zustand verlassen das Gerät nie.
+         usesCleartextTraffic: der Direktweg ist bewusst HTTP ohne TLS (PLAN D20) – alle Inhalte
+         sind vorher Ende-zu-Ende-verschlüsselt und signiert; WebDAV läuft über HTTPS. -->
+    <application
+        android:label="@string/app_name"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:usesCleartextTraffic="true">
+        <!-- singleTask: genau ein Fenster, das sich die eine Flutter-Engine nicht mit einem
+             zweiten teilen muss (siehe MainActivity.kt). -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <!-- Geräte als Ziele im Teilen-Dialog (PLAN D34). -->
+            <meta-data
+              android:name="android.app.shortcuts"
+              android:resource="@xml/share_targets"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Teilen-Ziel: Dateien, Bilder, Text, Links (PLAN D28). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".ReceiveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse|location">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Empfang von Dateien eigener Geräte im lokalen Netz, solange der Nutzer es eingeschaltet hat"/>
+        </service>
+
+        <service
+            android:name=".SyncJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
+
+        <service
+            android:name=".ClipboardTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_share"
+            android:label="@string/tile_clipboard"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+
+        <receiver android:name=".ClipboardClearReceiver" android:exported="false"/>
+
+        <!-- Gibt nur ein kopiertes Bild an die App heraus, die es einfügt (ClipboardBox.kt). -->
+        <provider
+            android:name=".ClipProvider"
+            android:authorities="com.martin27222.simpleshare.clip"
+            android:exported="false"
+            android:grantUriPermissions="true"/>
+
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>
+</manifest>

@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=SimpleShare
+Comment=Share files and text between your own devices
+Comment[de]=Dateien und Text zwischen eigenen Geräten teilen
+Exec=simpleshare %U
+Icon=com.martin27222.simpleshare
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+StartupNotify=true
+StartupWMClass=com.martin27222.simpleshare
+Actions=SendClipboard;
+
+[Desktop Action SendClipboard]
+Name=Send clipboard
+Name[de]=Zwischenablage senden
+Exec=simpleshare --send-clipboard

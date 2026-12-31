@@ -1,0 +1,51 @@
+# Legt das Release an: lädt die Artefakte `simpleshare-*` und hängt sie unter festen Namen an.
+# Aufgerufen von `android.yml` (privates Repo) und `build.yml` (official-Repo).
+# WHY feste Namen: die Links `.../releases/latest/download/SimpleShare.apk` (README) bleiben immer gleich,
+# und Obtainium wählt die APK per Filter `SimpleShare[.]apk$`.  Die Version steht im Tag.
+# WHY eigener Ablauf: nur dieser Job darf Releases anlegen, und er baut nichts.
+name: publish
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      notes:
+        description: Zusatz für den Release-Text (leer = nur automatische Notizen)
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: simpleshare-*
+          merge-multiple: true
+
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv "simpleshare-$VERSION.apk" SimpleShare.apk
+          # WHY nullglob: DMG und .deb fehlen, wenn sie nicht gewünscht oder gescheitert sind.
+          shopt -s nullglob
+          for f in SimpleShare-*.dmg; do mv "$f" SimpleShare.dmg; done
+          for f in simpleshare_*.deb; do mv "$f" simpleshare.deb; done
+          files=(SimpleShare.apk SimpleShare.dmg simpleshare.deb)
+          ls -l "${files[@]}"
+          sha256sum "${files[@]}"
+          gh release create "v$VERSION" "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SimpleShare $VERSION" \
+            --notes "$NOTES" --generate-notes --latest

@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VoVMlMTikocS0qekm3y2Wt3x6stf8EWiUwUfsP7p1NY='; style-src 'sha256-hdRlCd1cXKSnwW0sMJvGrGIMPP1yTD4qpTQLqjQPvMg='; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>SimpleShare</title>
+<style>
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { margin: 0; display: flex; justify-content: center; }
+main { max-width: 34rem; width: 100%; padding: 2rem 1.25rem; }
+h1 { font-size: 1.3rem; word-break: break-word; margin: 0 0 .5rem; }
+p { line-height: 1.5; }
+.muted { opacity: .7; }
+.error { color: #c62828; } /* regel-ok: C1 Fehler sind rot (Bedeutung) */
+button { font: inherit; padding: .7rem 1.2rem; border-radius: .5rem; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+progress { width: 100%; height: .6rem; }
+textarea { width: 100%; min-height: 12rem; box-sizing: border-box; font: inherit; }
+ul { list-style: none; padding: 0; margin: 1rem 0; }
+li { display: flex; align-items: center; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+li span { flex: 1; min-width: 0; word-break: break-word; }
+li button { padding: .4rem .8rem; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">SimpleShare</h1>
+<p id="info" class="muted"></p>
+<ul id="list" hidden></ul>
+<p><button id="go" type="button" hidden></button> <button id="share" type="button" hidden></button> <button id="copy" type="button" hidden></button></p>
+<textarea id="text" readonly hidden></textarea>
+<progress id="bar" max="1" value="0" hidden></progress>
+<p id="status" role="status"></p>
+<p class="muted" id="note"></p>
+</main>
+<script>
+'use strict';
+// Entschlüsselungsseite für „Link für andere" (docs/PLAN_PUBLIC_LINKS.md §3).
+// Format muss genau lib/core/publiclink/link_format.dart entsprechen.
+// Keine fremden Skripte; der Schlüssel steht nur im #-Teil und verlässt den Browser nie.
+(function () {
+  const PREFIX = 'ssl/v1';
+  const VERSION = 2;
+  const MAX_CHUNK = 8 * 1024 * 1024;
+  // Kleinste Stückgröße (Config.linkMinChunkBytes): begrenzt die Zahl der Abrufe.
+  const MIN_CHUNK = 64 * 1024;
+  // Größte Antworten: Kopf (Config.linkHeadMaxBytes); Stück = Inhalt + 16 Byte Prüfwert (+ Reserve).
+  const MAX_HEAD_BYTES = 256 * 1024;
+  const CHUNK_OVERHEAD = 64;
+  const MAX_SIZE = 0xFFFFFFFF;
+  const MAX_FILES = 200;
+  const MAX_NAME = 255;
+  const MAX_MIME = 255;
+  // Wie lib/core/protocol/filename.dart (_maxNameBytes, _maxExtensionLength).
+  const MAX_NAME_BYTES = 200;
+  const MAX_EXT_LENGTH = 16;
+  const MAX_TEXT = 4 * 1024 * 1024;
+  // Größte Summe für „Alle sichern" über Teilen (alles liegt zugleich im Speicher).  WHY 1 GB:
+  // vorsichtig für Handys; Grenze der Browser unverifiziert (PLAN_PUBLIC_LINKS L-R2).
+  const MAX_SHARE_BYTES = 1000 * 1000 * 1000;
+  const enc = new TextEncoder();
+
+  const TEXTS = {
+    de: {
+      download: 'Herunterladen', save: 'Sichern', saveAll: 'Alle sichern', share: 'Teilen/Sichern',
+      copy: 'Kopieren', copied: 'Kopiert.', files: 'Dateien',
+      expires: 'Verfügbar bis', badLink: 'Dieser Link ist unvollständig oder beschädigt.',
+      gone: 'Dieser Link ist abgelaufen oder wurde zurückgezogen.',
+      broken: 'Die Daten passen nicht zum Schlüssel. Der Link ist beschädigt.',
+      network: 'Laden fehlgeschlagen. Später erneut versuchen.',
+      noCrypto: 'Dieser Browser kann nicht entschlüsseln. Einen aktuellen Browser verwenden.',
+      loading: 'Wird geladen …', done: 'Fertig: Datei gespeichert.', doneAll: 'Fertig: alle Dateien gespeichert.',
+      readyToShare: 'Geladen. Zum Speichern „Teilen/Sichern“ tippen.', cancelled: 'Abgebrochen.',
+      started: 'Downloads gestartet. Fehlt eine Datei, diese einzeln sichern.',
+      saveFailed: 'Speichern fehlgeschlagen. Einen anderen Ort wählen oder einzeln sichern.',
+      folder: 'Ordner/mehrere Dateien als ZIP', text: 'Text',
+      note: 'Ende-zu-Ende-verschlüsselt: Der Schlüssel steht im Link hinter dem #. Der Server sieht ihn nie.'
+    },
+    en: {
+      download: 'Download', save: 'Save', saveAll: 'Save all', share: 'Share/Save',
+      copy: 'Copy', copied: 'Copied.', files: 'files',
+      expires: 'Available until', badLink: 'This link is incomplete or damaged.',
+      gone: 'This link has expired or was withdrawn.',
+      broken: 'The data does not match the key. The link is damaged.',
+      network: 'Loading failed. Try again later.',
+      noCrypto: 'This browser cannot decrypt. Use a current browser.',
+      loading: 'Loading …', done: 'Done: file saved.', doneAll: 'Done: all files saved.',
+      readyToShare: 'Loaded. Tap “Share/Save” to save.', cancelled: 'Cancelled.',
+      started: 'Downloads started. If a file is missing, save it on its own.',
+      saveFailed: 'Saving failed. Choose another place or save files one by one.',
+      folder: 'Folder/several files as ZIP', text: 'Text',
+      note: 'End-to-end encrypted: the key is in the link after the #. The server never sees it.'
+    }
+  };
+
+  class LinkError extends Error {
+    constructor(kind) { super(kind); this.kind = kind; }
+  }
+
+  function u32be(n) {
+    return new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+  }
+
+  function concat(parts) {
+    const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  }
+
+  // 32 Byte, base64url ohne „=" → genau 43 Zeichen.
+  function parseKey(text) {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(text)) { throw new LinkError('badLink'); }
+    const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/') + '=');
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  }
+
+  function parseLinkId(pathname) {
+    const m = /\/s\/([0-9a-f]{32})\/(?:index\.html)?$/.exec(pathname);
+    if (!m) { throw new LinkError('badLink'); }
+    return m[1];
+  }
+
+  async function deriveKeys(raw) {
+    const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
+    const derive = (info) => crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode(info) },
+      base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return { head: await derive(PREFIX + '/head'), data: await derive(PREFIX + '/data') };
+  }
+
+  // Gespeichert: Nonce (12) ‖ Chiffrat ‖ Tag (16).
+  async function open(key, sealed, aad) {
+    if (sealed.length < 28) { throw new LinkError('broken'); }
+    try {
+      const plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: sealed.subarray(0, 12), additionalData: aad, tagLength: 128 },
+        key, sealed.subarray(12));
+      return new Uint8Array(plain);
+    } catch (e) {
+      throw new LinkError('broken');
+    }
+  }
+
+  function isInt(v, min, max) { return Number.isSafeInteger(v) && v >= min && v <= max; }
+
+  function isFile(f) {
+    return f !== null && typeof f === 'object' && typeof f.name === 'string' &&
+      f.name.length > 0 && f.name.length <= MAX_NAME &&
+      typeof f.mime === 'string' && f.mime.length <= MAX_MIME && isInt(f.size, 0, MAX_SIZE);
+  }
+
+  // Wie LinkHead._layout: jede Datei beginnt mit eigenem Chunk, Nummern laufen über alle
+  // Dateien; eine leere Datei hat einen leeren Chunk.
+  function layout(files, chunkSize) {
+    const out = [];
+    files.forEach((f, file) => {
+      const count = f.size === 0 ? 1 : Math.ceil(f.size / chunkSize);
+      for (let i = 0; i < count; i++) {
+        out.push({ index: out.length, file, length: i < count - 1 ? chunkSize : f.size - i * chunkSize, isLast: i === count - 1 });
+      }
+    });
+    return out;
+  }
+
+  // Gibt nur geprüfte Felder weiter (keine weiteren Schlüssel aus dem JSON).
+  function checkHead(h) {
+    const ok = h !== null && typeof h === 'object' && h.v === VERSION &&
+      ['file', 'zip', 'text'].includes(h.kind) &&
+      Array.isArray(h.files) && h.files.length >= 1 && h.files.length <= MAX_FILES &&
+      (h.kind === 'file' || h.files.length === 1) && h.files.every(isFile) &&
+      isInt(h.chunkSize, MIN_CHUNK, MAX_CHUNK) &&
+      isInt(h.createdAt, 0, Number.MAX_SAFE_INTEGER) && isInt(h.expiresAt, h.createdAt + 1, Number.MAX_SAFE_INTEGER);
+    if (!ok) { throw new LinkError('broken'); }
+    const files = h.files.map((f) => ({ name: f.name, mime: f.mime, size: f.size }));
+    const size = files.reduce((s, f) => s + f.size, 0);
+    // WHY Summe vor dem Layout: sonst baute ein Kopf mit 200 × 4 GiB Millionen Einträge.
+    if (size > MAX_SIZE) { throw new LinkError('broken'); }
+    const chunks = layout(files, h.chunkSize);
+    if (h.chunkCount !== chunks.length) { throw new LinkError('broken'); }
+    return { kind: h.kind, files, size, chunkSize: h.chunkSize, chunks, expiresAt: h.expiresAt };
+  }
+
+  async function openHead(keys, linkId, sealed) {
+    const plain = await open(keys.head, sealed, enc.encode(PREFIX + '/head/' + linkId));
+    let head;
+    try { head = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain)); } catch (e) {
+      throw new LinkError('broken');
+    }
+    return checkHead(head);
+  }
+
+  function chunkName(i) { return 'chunk-' + String(i).padStart(5, '0') + '.bin'; }
+
+  // Liest die Chunks EINER Datei der Reihe nach, prüft jeden und gibt sie an onChunk weiter.
+  // WHY Nummer + „letzter seiner Datei" in der AAD: ein abgeschnittener, umsortierter oder einer
+  // anderen Datei untergeschobener Chunk fällt sofort auf.
+  async function readFile(keys, linkId, head, file, fetchBytes, onChunk) {
+    for (const c of head.chunks.filter((x) => x.file === file)) {
+      const aad = concat([enc.encode(PREFIX + '/chunk/' + linkId), u32be(c.index), new Uint8Array([c.isLast ? 1 : 0])]);
+      const plain = await open(keys.data, await fetchBytes(chunkName(c.index), head.chunkSize + CHUNK_OVERHEAD), aad);
+      if (plain.length !== c.length) { throw new LinkError('broken'); }
+      await onChunk(plain);
+    }
+  }
+
+  const utf8Length = (s) => enc.encode(s).length;
+
+  // Wie _truncate (lib/core/protocol/filename.dart): höchstens 200 Byte UTF-8, Endung bleibt.
+  // WHY: längere Namen lehnen manche Dateisysteme ab.
+  function truncateName(name) {
+    if (utf8Length(name) <= MAX_NAME_BYTES) { return name; }
+    const dot = name.lastIndexOf('.');
+    const hasExt = dot > 0 && name.length - dot - 1 <= MAX_EXT_LENGTH;
+    const ext = hasExt ? name.slice(dot) : '';
+    const stem = Array.from(hasExt ? name.slice(0, dot) : name);
+    const budget = MAX_NAME_BYTES - utf8Length(ext);
+    while (utf8Length(stem.join('')) > budget) { stem.pop(); }
+    return stem.join('') + ext;
+  }
+
+  // Wie sanitizeFileName (lib/core/protocol/filename.dart): letzter Pfadteil, ohne Richtungs-
+  // zeichen (tarnen Endungen), Steuer- und Sonderzeichen, ohne Punkt am Anfang oder Ende.
+  function safeName(name) {
+    let last = name.split(/[\\/]/).pop()
+      .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+      .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_')
+      .trim().replace(/[. ]+$/, '');
+    if (last.startsWith('.')) { last = last.replace(/^\.+/, '_'); }
+    return last ? truncateName(last) : 'download';
+  }
+
+  // Neue Datei im gewählten Ordner; vorhandene Namen nie überschreiben: „name (2).ext" …
+  // (wie uniqueFileName in lib/core/protocol/filename.dart).
+  async function freeFile(dir, name) {
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : '';
+    for (let n = 1; n <= 1000; n++) {
+      const candidate = n === 1 ? name : stem + ' (' + n + ')' + ext;
+      try {
+        await dir.getFileHandle(candidate);
+      } catch (e) {
+        if (e && e.name === 'NotFoundError') { return dir.getFileHandle(candidate, { create: true }); }
+        // WHY TypeMismatchError: dort liegt ein Ordner gleichen Namens → nächsten Namen nehmen.
+        if (!e || e.name !== 'TypeMismatchError') { throw e; }
+      }
+    }
+    throw new LinkError('network');
+  }
+
+  // Typ für Teilen; nur „typ/untertyp" ohne Zusätze, sonst leer.  WHY: der Typ entscheidet,
+  // ob das System z. B. „Bilder sichern" anbietet; ein seltsamer Typ darf nichts anderes tun.
+  function shareType(mime) {
+    const base = mime.split(';')[0].trim().toLowerCase();
+    return /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(base) ? base : '';
+  }
+
+  globalThis.SimpleShareLink = { parseKey, parseLinkId, deriveKeys, openHead, readFile, chunkName, safeName, freeFile, shareType, LinkError };
+
+  if (typeof document === 'undefined') { return; }
+
+  // --- Oberfläche ---
+  const t = TEXTS[(navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en'];
+  document.documentElement.lang = t === TEXTS.de ? 'de' : 'en';
+  const $ = (id) => document.getElementById(id);
+  const status = (text, isError) => { $('status').textContent = text; $('status').className = isError ? 'error' : ''; };
+  $('note').textContent = t.note;
+
+  // Liest höchstens max Bytes.  WHY: ein bösartiger Server soll den Tab nicht mit einer
+  // riesigen Antwort zum Absturz bringen.
+  async function fetchBytes(name, max) {
+    let res;
+    try {
+      res = await fetch(name, { cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
+    } catch (e) { throw new LinkError('network'); }
+    if (res.status === 404) { throw new LinkError('gone'); }
+    if (!res.ok) { throw new LinkError('network'); }
+    if (Number(res.headers.get('content-length')) > max) { throw new LinkError('broken'); }
+    const reader = res.body.getReader();
+    const parts = [];
+    let total = 0;
+    for (;;) {
+      let step;
+      try { step = await reader.read(); } catch (e) { throw new LinkError('network'); }
+      if (step.done) { break; }
+      total += step.value.length;
+      if (total > max) { await reader.cancel(); throw new LinkError('broken'); }
+      parts.push(step.value);
+    }
+    return concat(parts);
+  }
+
+  function fail(e) {
+    // WHY saveFailed: Netz- und Datenfehler kommen als LinkError; alles andere stammt vom Speichern
+    // (Ordner, Name, Rechte).
+    const kind = e instanceof LinkError ? e.kind : (e && e.name === 'AbortError' ? 'cancelled' : 'saveFailed');
+    status(t[kind] || t.saveFailed, kind !== 'cancelled');
+    $('bar').hidden = true;
+  }
+
+  function sizeText(n) {
+    const units = ['B', 'KB', 'MB', 'GB'];
+    let i = 0;
+    while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+    return (i === 0 ? n : n.toFixed(1)) + ' ' + units[i];
+  }
+
+  // Speichert einen Blob über einen Download.  WHY octet-stream: der Browser speichert, statt den
+  // Inhalt in dieser Seite anzuzeigen.
+  function download(parts, name) {
+    const url = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // WHY 5 min: fragt der Browser bei mehreren Downloads erst nach, muss die Adresse noch gelten.
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+  }
+
+  async function start() {
+    if (!globalThis.crypto || !crypto.subtle) { throw new LinkError('noCrypto'); }
+    const linkId = parseLinkId(location.pathname);
+    const keys = await deriveKeys(parseKey(location.hash.slice(1)));
+    status(t.loading);
+    const head = await openHead(keys, linkId, await fetchBytes('head.bin', MAX_HEAD_BYTES));
+    if (Date.now() >= head.expiresAt) { throw new LinkError('gone'); }
+    const names = head.files.map((f) => safeName(f.name));
+    const several = head.files.length > 1;
+    $('title').textContent = head.kind === 'text' ? t.text : (several ? head.files.length + ' ' + t.files : names[0]);
+    $('info').textContent = [head.kind === 'zip' ? t.folder : null, sizeText(head.size),
+      t.expires + ' ' + new Date(head.expiresAt).toLocaleString()].filter(Boolean).join(' · ');
+    status('');
+    const read = (file, onChunk) => readFile(keys, linkId, head, file, fetchBytes, onChunk);
+
+    if (head.kind === 'text') {
+      if (head.size > MAX_TEXT) { throw new LinkError('broken'); }
+      const parts = [];
+      await read(0, (p) => { parts.push(p); });
+      $('text').value = new TextDecoder('utf-8').decode(concat(parts));
+      $('text').hidden = false;
+      $('copy').textContent = t.copy;
+      $('copy').hidden = false;
+      $('copy').onclick = () => navigator.clipboard.writeText($('text').value).then(() => status(t.copied), fail);
+      return;
+    }
+
+    // Höchstens ein Vorgang zugleich: alle Knöpfe gesperrt, solange er läuft.
+    const buttons = [];
+    const bar = $('bar');
+    async function job(files, action) {
+      buttons.forEach((b) => { b.disabled = true; });
+      const total = head.chunks.filter((c) => files.includes(c.file)).length;
+      let done = 0;
+      bar.value = 0;
+      bar.hidden = false;
+      status('');
+      const tick = () => { done++; bar.value = done / total; };
+      try { await action(tick); } catch (e) { fail(e); } finally { buttons.forEach((b) => { b.disabled = false; }); }
+    }
+    async function load(file, tick) {
+      const parts = [];
+      await read(file, (p) => { parts.push(p); tick(); });
+      return parts;
+    }
+    // WHY Datei-Handle: schreibt direkt auf die Platte → auch große Dateien ohne vollen Speicher.
+    async function writeTo(handle, file, tick) {
+      const out = await handle.createWritable();
+      try {
+        await read(file, async (p) => { await out.write(p); tick(); });
+        await out.close();
+      } catch (e) { await out.abort(); throw e; }
+    }
+    async function saveOne(file, tick) {
+      if (typeof showSaveFilePicker === 'function') {
+        await writeTo(await showSaveFilePicker({ suggestedName: names[file] }), file, tick);
+      } else {
+        download(await load(file, tick), names[file]);
+      }
+      status(t.done);
+    }
+    function button(text, onclick) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.onclick = onclick;
+      buttons.push(b);
+      return b;
+    }
+    const all = head.files.map((_, i) => i);
+    const go = $('go');
+    buttons.push(go);
+    go.hidden = false;
+
+    if (!several) {
+      go.textContent = t.download;
+      go.onclick = () => job([0], (tick) => saveOne(0, tick));
+      return;
+    }
+
+    const list = $('list');
+    head.files.forEach((f, i) => {
+      const li = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = names[i] + ' · ' + sizeText(f.size);
+      li.append(label, button(t.save, () => job([i], (tick) => saveOne(i, tick))));
+      list.append(li);
+    });
+    list.hidden = false;
+
+    const share = $('share');
+    share.textContent = t.share;
+    const fileTypes = head.files.map((f) => shareType(f.mime));
+    // WHY Probe mit leeren Dateien: vor dem Laden klären, ob das System diese Typen teilt.
+    const canShareAll = typeof navigator.canShare === 'function' && typeof navigator.share === 'function' &&
+      head.size <= MAX_SHARE_BYTES &&
+      navigator.canShare({ files: names.map((n, i) => new File([], n, { type: fileTypes[i] })) });
+    go.textContent = t.saveAll;
+    go.onclick = () => job(all, async (tick) => {
+      share.hidden = true;
+      if (typeof showDirectoryPicker === 'function') {
+        // (1) Ordner wählen → alle direkt dorthin.
+        const dir = await showDirectoryPicker({ mode: 'readwrite' });
+        for (const i of all) {
+          const handle = await freeFile(dir, names[i]);
+          try { await writeTo(handle, i, tick); } catch (e) {
+            // WHY: keine leere oder halbe Datei unter echtem Namen zurücklassen.  Scheitert auch das
+            // Entfernen, zählt der ursprüngliche Fehler.
+            await dir.removeEntry(handle.name).catch(() => {});
+            throw e;
+          }
+        }
+        status(t.doneAll);
+      } else if (canShareAll) {
+        // (2) Alles laden, dann eigener Klick zum Teilen.  WHY 2 Klicks: Teilen braucht eine
+        // frische Nutzergeste; das Laden davor verbraucht die erste.
+        const loaded = [];
+        for (const i of all) { loaded.push(new File(await load(i, tick), names[i], { type: fileTypes[i] })); }
+        offerShare(loaded);
+      } else {
+        // (3) Downloads nacheinander.  WHY keine Erfolgsmeldung: ob der Browser alle annimmt,
+        // sieht die Seite nicht.
+        for (const i of all) { download(await load(i, tick), names[i]); }
+        status(t.started);
+      }
+    });
+
+    function offerShare(loaded) {
+      const settle = (text) => {
+        share.hidden = true;
+        loaded.length = 0; // WHY: gibt den Speicher frei.
+        status(text);
+      };
+      share.onclick = () => {
+        // WHY gesperrt: ein zweiter Tipp bei offenem Teilen-Dialog ließe Teilen scheitern.
+        buttons.forEach((b) => { b.disabled = true; });
+        share.disabled = true;
+        navigator.share({ files: loaded }).then(() => settle(t.doneAll), (e) => {
+          if (e && e.name === 'AbortError') { status(t.cancelled); return; }
+          // WHY: Teilen gescheitert (z. B. Typ doch abgelehnt) → Downloads statt nichts.
+          loaded.forEach((f) => download([f], f.name));
+          settle(t.started);
+        }).finally(() => {
+          buttons.forEach((b) => { b.disabled = false; });
+          share.disabled = false;
+        });
+      };
+      share.hidden = false;
+      status(t.readyToShare);
+    }
+  }
+
+  start().catch(fail);
+})();
+</script>
+</body>
+</html>

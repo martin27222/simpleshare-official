@@ -1,0 +1,142 @@
+# Baut die fest signierte arm64-APK (für Obtainium) und legt sie als Artefakt `simpleshare-apk` ab.
+# Aufgerufen von `android.yml` (privates Repo, auf Zuruf) und `build.yml` (official-Repo, je Push).
+# WHY eigener Ablauf: ein Bau-Weg für beide Repos; nur dieser Job sieht den Schlüssel.
+# WHY Variable `APK_RUNNER`: nur im privaten Repo gesetzt (eigener Mac, README_apk_runner.md); im öffentlichen
+# Repo nie setzen, dort baut GitHubs Linux (fremder Code auf dem eigenen Mac wäre ein Einfallstor).
+name: apk
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      build_number:
+        type: number
+        required: true
+      debug:
+        type: boolean
+        default: false
+    outputs:
+      signed:
+        description: true, wenn ein Signatur-Secret da war und die APK gebaut wurde
+        value: ${{ jobs.apk.outputs.signed }}
+
+permissions:
+  contents: read
+
+env:
+  # Muss zu `environment.flutter` in pubspec.yaml passen.
+  FLUTTER_VERSION: 3.50.1
+
+jobs:
+  apk:
+    # WHY Variable: mit `APK_RUNNER` = `self-hosted` baut der eigene Mac (README_apk_runner.md),
+    # ohne sie GitHubs Linux.  Variable löschen = Rückweg.
+    runs-on: ${{ vars.APK_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    outputs:
+      signed: ${{ steps.key.outputs.present }}
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      # Fortlaufend: Android nimmt ein Update nur mit höherer Nummer an.
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Schlüssel vorhanden?
+        id: key
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Kein Signatur-Secret hinterlegt – kein Release (siehe tool/make_signing_key.sh)."
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Flutter holen
+        if: steps.key.outputs.present == 'true'
+        # WHY Tool-Cache: auf dem eigenen Mac bleibt Flutter liegen (derselbe Ordner wie in macos.yml).
+        run: |
+          dir="$RUNNER_TOOL_CACHE/flutter-$FLUTTER_VERSION"
+          tool/ci_flutter.sh "$dir" "$FLUTTER_VERSION"
+          echo "$dir/bin" >> "$GITHUB_PATH"
+
+      # WHY: GitHubs Linux bringt das Android-SDK mit, der eigene Mac nur die Kommandozeilen-Werkzeuge.
+      # Gradle lädt fehlende SDK-Teile (Plattform, Build-Tools, NDK) selbst, aber nur mit Lizenz-Datei;
+      # Flutter erkennt das SDK erst an `licenses/` oder `platform-tools/`.
+      # WHY zwei Wege: ab cmdline-tools 23 ersetzt `android sdk install` den `sdkmanager`; dort
+      # schreibt erst eine Installation die Lizenz-Datei, `--licenses` tut nichts mehr (gemessen 2026-12-09).
+      - name: Android-SDK prüfen (eigener Mac)
+        if: steps.key.outputs.present == 'true' && runner.environment == 'self-hosted'
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          [ -n "$ANDROID_HOME" ] && [ -x "$tools/sdkmanager" ] || { echo "::error::ANDROID_HOME fehlt oder ohne cmdline-tools/latest (README_apk_runner.md)."; exit 1; }
+          if [ -x "$tools/android" ]; then
+            [ -d "$ANDROID_HOME/platform-tools" ] || "$tools/android" --no-metrics --sdk="$ANDROID_HOME" sdk install platform-tools
+          else
+            yes | "$tools/sdkmanager" --licenses > /dev/null || true
+          fi
+          [ -s "$ANDROID_HOME/licenses/android-sdk-license" ] || { echo "::error::Keine Android-Lizenz-Datei in $ANDROID_HOME/licenses (README_apk_runner.md)."; exit 1; }
+
+      # WHY: Gradle lädt sonst bei jedem Bau alle Android-Abhängigkeiten neu (größter Zeitanteil).
+      # Eigener Mac: ~/.gradle und ~/.pub-cache bleiben ohnehin liegen.
+      - uses: actions/cache@v4
+        if: steps.key.outputs.present == 'true' && runner.environment == 'github-hosted'
+        with:
+          path: |
+            ~/.pub-cache
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: android-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
+
+      # WHY nur arm64: alle Zielgeräte (Pixel) sind arm64; die APK wird damit etwa ein Drittel so groß.
+      - name: Signierte APK bauen
+        if: steps.key.outputs.present == 'true'
+        run: |
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
+          # WHY trap: auch bei Fehlschlag weg – der eigene Mac behält sonst den Schlüssel auf der Platte.
+          trap 'rm -f "$ANDROID_KEYSTORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_FILE"
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name "$VERSION" --build-number "${{ inputs.build_number }}" \
+            --dart-define=APP_VERSION="$VERSION"
+          cp build/app/outputs/flutter-apk/app-release.apk "simpleshare-$VERSION.apk"
+
+      # WHY: der Arbeitsordner des Runners wird bei jedem Checkout geleert (auch vom DMG-Bau);
+      # so liegt die APK ohne Download von GitHub auf dem Mac.  Gleiche Version überschreibt.
+      - name: Kopie auf dem eigenen Mac ablegen
+        if: steps.key.outputs.present == 'true' && runner.environment == 'self-hosted'
+        run: mkdir -p "$HOME/dev/builds/SimpleShare" && cp simpleshare-*.apk "$HOME/dev/builds/SimpleShare/"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          name: simpleshare-apk
+          path: simpleshare-*.apk
+          if-no-files-found: error
+          # WHY 3 Tage: nur Übergabe an den Release-Job; das Speicherlimit gilt fürs ganze Konto.
+          retention-days: 3
+
+      # Debug: mit Log-Ausgabe, langsam.  Nur auf Wunsch, kostet einen zweiten Bau.
+      - name: Debug-APK bauen
+        if: steps.key.outputs.present == 'true' && inputs.debug
+        run: flutter build apk --debug --target-platform android-arm64
+
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.present == 'true' && inputs.debug
+        with:
+          name: simpleshare-apk-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          # WHY 3 Tage: nur Übergabe an den Release-Job; das Speicherlimit gilt fürs ganze Konto.
+          retention-days: 3
+

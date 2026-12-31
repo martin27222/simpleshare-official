@@ -1,0 +1,44 @@
+name: simpleshare
+description: Dateien, Text, Links und Bilder zwischen eigenen Geräten teilen (Ende-zu-Ende-verschlüsselt).
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  crypto: ^3.0.6
+  cryptography: ^2.9.0
+  http: ^1.6.0
+  xml: ^7.1.0
+  path: ^1.9.1
+  cryptography_flutter: ^2.3.4
+  # WHY: `package:flutter/material.dart` ist ab Flutter 3.47 abgekündigt; Material liegt hier.
+  material_ui: ^1.11.1
+  # QR-Codes für Geräte ohne App (D40).  WHY Paket statt Eigenbau: reines Dart, nur `meta` als
+  # Abhängigkeit, BSD-3, sehr verbreitet; ein fehlerhafter Eigenbau wäre nur am Gerät prüfbar.
+  qr: ^4.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Prüflauf der Swift-Seite in der echten App (integration_test/, nur CI auf macOS).
+  integration_test:
+    sdk: flutter
+
+flutter:
+  # WHY: ohne diese Zeile fehlt die Schrift mit den Material-Symbolen (`Icons.*`).
+  uses-material-design: true
+  assets:
+    # Entschlüsselungsseite für „Link für andere" (PLAN_PUBLIC_LINKS L6).
+    - assets/publiclink/index.html
+    # Seite „Mit Person in der Nähe teilen" (PLAN D42).
+    - assets/browser/index.html
+    - assets/browser/app.js
+    - assets/browser/wire.js
+    - assets/browser/noble-aes.js
+    - assets/browser/app.css

@@ -1,0 +1,9 @@
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+
+# WHY: Python legt beim Lauf der Prüfskripte (lint.py importiert codemap/rules_check) Cache an.
+__pycache__/

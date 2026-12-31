@@ -1,0 +1,81 @@
+# Official-Repo: testet, baut APK + DMG + .deb und veröffentlicht sie als Release (Quelle für Obtainium und die
+# Direkt-Links der README).  Liegt im privaten Repo unter `.github/official/`; der Export legt ihn als
+# `.github/workflows/build.yml` ab.
+# WHY bei jedem Push auf main: Pushes kommen nur vom Export, also nur, wenn eine neue Version erscheinen soll;
+# von Hand: Actions → build → Run workflow.
+# WHY nur im öffentlichen Repo: dort sind GitHubs Runner (auch macOS) gratis; solange das Repo privat ist, läuft nichts.
+# WHY nur push/workflow_dispatch: fremde Pull Requests starten nie einen Lauf mit Schlüsseln.
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# WHY nacheinander: das neueste Release muss auch die höchste Build-Nummer haben (sonst kein Update in Obtainium).
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # WHY Versatz: das private Repo veröffentlichte bis 0.1.146; Android nimmt ein Update nur mit höherer Nummer an.
+  # Nie verkleinern.
+  BUILD_OFFSET: 200
+
+jobs:
+  version:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.v.outputs.build }}
+      version: ${{ steps.v.outputs.version }}
+      source: ${{ steps.v.outputs.source }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          build=$(( ${{ github.run_number }} + BUILD_OFFSET ))
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "version=0.1.$build" >> "$GITHUB_OUTPUT"
+          # WHY: der Export schreibt den Quell-Commit; gleicher Commit = gleicher Code wie im privaten Repo.
+          echo "source=$(cat source_commit)" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: version
+    uses: ./.github/workflows/tests.yml
+
+  apk:
+    needs: [version, tests]
+    uses: ./.github/workflows/apk.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      build_number: ${{ fromJSON(needs.version.outputs.build) }}
+    secrets: inherit
+
+  dmg:
+    needs: [version, tests]
+    uses: ./.github/workflows/macos.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  deb:
+    needs: [version, tests]
+    uses: ./.github/workflows/linux.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  # Ein gescheitertes DMG/.deb hält die APK nicht auf (Lauf ist trotzdem rot).
+  publish:
+    needs: [version, apk, dmg, deb]
+    if: always() && needs.apk.result == 'success' && needs.apk.outputs.signed == 'true'
+    uses: ./.github/workflows/publish.yml
+    permissions:
+      contents: write
+    with:
+      version: ${{ needs.version.outputs.version }}
+      notes: 'Quelle: Commit ${{ needs.version.outputs.source }}.  Obtainium: Filter SimpleShare[.]apk$ (README).'

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Sandbox: die App erreicht nur, was hier steht.  Jede Zeile ist eine bewusste Öffnung. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- Ausgehend: WebDAV und Direktweg (Senden, Finden). -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Eingehend: Empfangs-Port des Direktwegs (PLAN D26, D27). -->
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<!-- Name des WLANs für „In vertrauten WLANs empfangen" (PLAN D27): macOS nennt ihn nur mit
+	     Standort-Freigabe.  Die App liest nie einen Standort. -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
+	<!-- Empfangenes nach Downloads schreiben (PLAN D11). -->
+	<key>com.apple.security.files.downloads.read-write</key>
+	<true/>
+	<!-- Vom Nutzer Gewähltes/Gedropptes lesen; gewählten Zielordner beschreiben. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- Gewählten Zielordner über Neustarts merken (Lesezeichen nur für diese App). -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<!-- Nur Debug: Dart läuft dort mit JIT. -->
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+</dict>
+</plist>

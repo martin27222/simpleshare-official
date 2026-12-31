@@ -1,0 +1,36 @@
+# Volle Test-Suite, nur auf Zuruf: `gh workflow run tests.yml`.  WHY nicht je Push: Tests laufen vor dem Push in der
+# Entwicklungssitzung (Hook, .github/affected_tests.py); spart Minuten.
+# Im official-Repo ruft `build.yml` die Suite vor jedem Release auf (dort gratis).
+name: tests
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  # Muss zu `environment.flutter` in pubspec.yaml passen (wie android.yml).
+  FLUTTER_VERSION: 3.50.1
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # WHY ohne fremde Action: Flutter direkt aus dem offiziellen Repo, kein Dritter in der Kette.
+      - name: Flutter holen
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+      - name: Abhängigkeiten
+        run: |
+          flutter pub get
+          # Für die Tests gegen einen echten WebDAV-Server (README.md § Commands).
+          pip install wsgidav cheroot
+      - run: flutter test

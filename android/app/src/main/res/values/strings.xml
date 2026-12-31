@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur Texte, die Android braucht, bevor Dart läuft.  Alles andere: lib/ui/strings.dart. -->
+<resources>
+    <string name="app_name">SimpleShare</string>
+    <string name="tile_clipboard">Send clipboard</string>
+    <string name="channel_events">Received items</string>
+    <string name="channel_service">Receiving in background</string>
+</resources>

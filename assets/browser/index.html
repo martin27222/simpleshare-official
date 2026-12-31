@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<!-- Seite „Mit Person in der Nähe teilen" (PLAN D42).  Alle Texte setzt app.js (de/en); kein
+     Inline-Skript, kein Inline-Stil (CSP 'self'), keine fremden Quellen.  Reihenfolge der Skripte:
+     AES (noble-aes.js) → Format (wire.js) → Oberfläche (app.js); `defer` hält sie ein. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>SimpleShare</title>
+<link rel="stylesheet" href="app.css">
+<script src="noble-aes.js" defer></script>
+<script src="wire.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<main id="app"><p id="status">…</p></main>
+</body>
+</html>

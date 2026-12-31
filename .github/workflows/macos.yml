@@ -1,0 +1,172 @@
+# Baut die macOS-App, signiert sie und legt das DMG als Artefakt ab.
+# WHY nur von Hand: Mac-Minuten zählen in privaten Repos zehnfach; gebaut wird nur auf Ansage.
+# Üblicher Weg: Ablauf `android` mit Eingabe `mac` – er ruft diesen Ablauf parallel zur APK auf
+# und hängt das DMG an das Release.  Direkt (Actions → macos): Prüflauf `smoke` und/oder DMG als
+# Artefakt (ohne Release).
+# Läuft auf dem eigenen Mac, wenn die Repo-Variable `MAC_RUNNER` = `self-hosted` ist
+# (README_mac_runner.md); sonst auf GitHubs Mac.
+name: macos
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      smoke:
+        description: Swift-Seite zusätzlich in der echten App prüfen (nach Änderungen unter macos/)
+        type: boolean
+        default: false
+      version:
+        description: 'Versionsnummer für ein DMG (z. B. 0.1.42); leer = kein DMG'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  # Muss zu `environment.flutter` in pubspec.yaml passen.
+  FLUTTER_VERSION: 3.50.1
+
+jobs:
+  build:
+    # WHY Prüflauf immer bei GitHub: er startet die App, auf dem eigenen Mac träfe sie dieselben
+    # Daten und denselben Schlüsselbund wie die installierte App.
+    # WHY Voreinstellung GitHub-Mac: ohne Variable bleibt alles wie bisher.
+    runs-on: ${{ inputs.smoke && 'macos-latest' || vars.MAC_RUNNER || 'macos-latest' }}
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # WHY ohne fremde Action: Flutter direkt aus dem offiziellen Repo, kein Dritter in der Kette.
+      # WHY Werkzeug-Ordner des Runners: auf dem eigenen Mac bleibt er zwischen Läufen liegen
+      # (kein neuer Download) und berührt kein Flutter des Nutzers.
+      - name: Flutter holen
+        run: |
+          dir="$RUNNER_TOOL_CACHE/flutter-$FLUTTER_VERSION"
+          tool/ci_flutter.sh "$dir" "$FLUTTER_VERSION"
+          echo "$dir/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+
+      - name: Abhängigkeiten
+        run: |
+          flutter --version
+          flutter pub get
+
+      # Führt die Swift-Seite wirklich aus (Schlüsselbund, Dateien, Zwischenablage, Netz).
+      # WHY nur auf Wunsch: kostet einen zweiten Bau (Debug) und damit Mac-Minuten.
+      - name: Prüflauf der Swift-Seite
+        if: inputs.smoke
+        run: flutter test integration_test/macos_smoke_test.dart -d macos
+
+      - name: App bauen
+        if: env.VERSION != ''
+        run: |
+          flutter build macos --release --build-name "$VERSION" --build-number "${VERSION##*.}" \
+            --dart-define=APP_VERSION="$VERSION"
+
+      # WHY: nur Apple Silicon (EXCLUDED_ARCHS = x86_64 im Xcode-Projekt); Intel-Teil wäre
+      # doppelte Bauzeit und Größe ohne Nutzen.  Prüft, dass Flutter die Einstellung wirklich übernimmt.
+      - name: Nur arm64 prüfen
+        if: env.VERSION != ''
+        run: |
+          archs="$(lipo -archs build/macos/Build/Products/Release/SimpleShare.app/Contents/MacOS/SimpleShare)"
+          echo "Architekturen: $archs"
+          [ "$archs" = arm64 ] || { echo "::error::Erwartet nur arm64, gefunden: $archs"; exit 1; }
+
+      - name: Zertifikat laden
+        if: env.VERSION != ''
+        id: cert
+        env:
+          MACOS_CERT_BASE64: ${{ secrets.MACOS_CERT_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERT_BASE64" ] || [ -z "$MACOS_CERT_PASSWORD" ]; then
+            echo "::warning::Kein Zertifikat hinterlegt – App wird nur „ad hoc“ signiert (siehe tool/make_mac_signing_cert.sh)."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/sign.keychain-db"
+          keychain_password="$(openssl rand -hex 16)"
+          printf '%s' "$MACOS_CERT_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          # Selbst ausgestellt → muss als vertrauenswürdig gelten, sonst lehnt codesign es ab.
+          openssl pkcs12 -in "$RUNNER_TEMP/cert.p12" -passin env:MACOS_CERT_PASSWORD -nokeys -out "$RUNNER_TEMP/cert.pem"
+          if [ "${{ runner.environment }}" = self-hosted ]; then
+            # WHY kein sudo auf dem eigenen Mac: einmalig von Hand (README_mac_runner.md).
+            # Die .pem enthält nur das Zertifikat, keinen Schlüssel.
+            cp "$RUNNER_TEMP/cert.pem" "$RUNNER_TOOL_CACHE/simpleshare-cert.pem"
+          else
+            sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/cert.pem"
+          fi
+          rm "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/cert.pem"
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk 'NR==1 {print $2}')"
+          [ ${#identity} = 40 ] || { echo "::error::Zertifikat nicht als Signatur-Identität nutzbar.  Eigener Mac: einmalig sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain \"$RUNNER_TOOL_CACHE/simpleshare-cert.pem\""; exit 1; }
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+
+      - name: Signieren
+        if: env.VERSION != ''
+        run: |
+          app=build/macos/Build/Products/Release/SimpleShare.app
+          tool/sign_macos.sh "$app" "${{ steps.cert.outputs.identity || '-' }}"
+          codesign --display --verbose=2 --requirements - "$app"
+          codesign --display --entitlements - "$app"
+
+      # Startet die fertig signierte App: stürzt sie ab (z. B. weil die gehärtete Laufzeit eine
+      # Bibliothek ablehnt), fällt das hier auf und nicht erst beim Nutzer.
+      # WHY nicht auf dem eigenen Mac: die App träfe dort die Daten der installierten App.
+      - name: Startprobe
+        if: env.VERSION != '' && runner.environment != 'self-hosted'
+        run: |
+          app=build/macos/Build/Products/Release/SimpleShare.app
+          "$app/Contents/MacOS/SimpleShare" &
+          pid=$!
+          sleep 15
+          kill -0 "$pid" || { echo "::error::App hat sich beendet"; exit 1; }
+          kill "$pid"
+
+      - name: DMG packen
+        if: env.VERSION != ''
+        run: |
+          stage="$RUNNER_TEMP/dmg"
+          mkdir "$stage"
+          cp -R build/macos/Build/Products/Release/SimpleShare.app "$stage/"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname SimpleShare -srcfolder "$stage" -ov -format UDZO "SimpleShare-$VERSION.dmg"
+          shasum -a 256 "SimpleShare-$VERSION.dmg"
+
+      # WHY: der Arbeitsordner des Runners wird bei jedem Checkout geleert (auch vom APK-Bau);
+      # so liegt das DMG ohne Download von GitHub auf dem Mac.  Gleiche Version überschreibt.
+      - name: Kopie auf dem eigenen Mac ablegen
+        if: env.VERSION != '' && runner.environment == 'self-hosted'
+        run: mkdir -p "$HOME/dev/builds/SimpleShare" && cp SimpleShare-*.dmg "$HOME/dev/builds/SimpleShare/"
+
+      # WHY: auf dem eigenen Mac bleibt sonst der Wegwerf-Schlüsselbund in der Suchliste des Nutzers.
+      # WHY immer: auch nach Fehler im Schritt „Zertifikat laden" kann er schon angelegt sein.
+      - name: Schlüsselbund aufräumen
+        if: always()
+        run: |
+          keychain="$RUNNER_TEMP/sign.keychain-db"
+          if [ -f "$keychain" ]; then security delete-keychain "$keychain"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: env.VERSION != ''
+        with:
+          name: simpleshare-dmg
+          path: SimpleShare-*.dmg
+          if-no-files-found: error
+          # WHY 3 Tage: nur Übergabe an den Release-Job; das Speicherlimit gilt fürs ganze Konto.
+          retention-days: 3

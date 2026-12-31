@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SimpleShare</string>
+    <string name="tile_clipboard">Zwischenablage senden</string>
+    <string name="channel_events">Empfangene Elemente</string>
+    <string name="channel_service">Empfang im Hintergrund</string>
+</resources>

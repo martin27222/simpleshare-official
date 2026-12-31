@@ -1,0 +1,90 @@
+# Linux-App (PLAN D32, P3b): Prüflauf der C++-Seite und – auf Zuruf – .deb im Release.
+# Push auf main mit Änderung unter linux/ → nur Prüflauf (C++ wird nur hier übersetzt).
+# „bauen" mit Linux: Ablauf `android` mit Eingabe `linux` – er ruft diesen Ablauf parallel zur APK
+# auf und hängt das .deb an das Release (wie bei macOS).  Direkt (Actions → linux): Prüflauf und,
+# mit Versionsnummer, .deb als Artefakt (ohne Release).
+# WHY nur x86_64: der Linux-Rechner des Nutzers hat einen Intel-Prozessor; arm64 kostete
+# nur Bauzeit.  WHY Debian 12 im Container: gebaut wird auf der ältesten Zielversion, sonst
+# verlangt das Paket ein neueres glibc, als Debian 12 hat (läuft so auch auf Debian 13).
+name: linux
+
+on:
+  push:
+    branches: [main]
+    paths: ['linux/**', 'integration_test/linux_smoke_test.dart', 'tool/linux_smoke.sh']
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versionsnummer für ein .deb (z. B. 0.1.42); leer = nur Prüflauf'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# WHY Ereignis im Namen: ein Bau soll den Prüflauf eines Pushs nicht abbrechen (und umgekehrt).
+concurrency:
+  group: linux-${{ github.event_name }}-${{ github.ref }}
+  # WHY false: ein abgebrochener Lauf kostet Minuten ohne Ergebnis; wartende ersetzt GitHub, bevor sie starten.
+  cancel-in-progress: false
+
+env:
+  # Muss zu `environment.flutter` in pubspec.yaml passen.
+  FLUTTER_VERSION: 3.50.1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: debian:12
+    timeout-minutes: 40
+    env:
+      # WHY über env: bei Push gibt es keine Eingaben; leer = kein Paket.
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Systempakete
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl git unzip xz-utils \
+            clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev \
+            libayatana-appindicator3-dev dpkg-dev xvfb xauth dbus-x11 gnome-keyring
+
+      - uses: actions/checkout@v4
+
+      # WHY ohne fremde Action: Flutter direkt aus dem offiziellen Repo, kein Dritter in der Kette.
+      - name: Flutter holen
+        run: |
+          git config --global --add safe.directory '*'
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Abhängigkeiten
+        run: |
+          flutter --version
+          flutter pub get
+
+      # Führt die C++-Seite wirklich aus (Schlüsselbund, Dateien, Zwischenablage, Netz).
+      - name: Prüflauf der C++-Seite
+        run: tool/linux_smoke.sh
+
+      - name: App bauen und packen
+        if: env.VERSION != ''
+        run: |
+          flutter build linux --release --build-name "$VERSION" --build-number "${VERSION##*.}" \
+            --dart-define=APP_VERSION="$VERSION"
+          tool/make_deb.sh build/linux/x64/release/bundle "$VERSION"
+          dpkg-deb --info simpleshare_*.deb
+          sha256sum simpleshare_*.deb
+
+      - uses: actions/upload-artifact@v4
+        if: env.VERSION != ''
+        with:
+          name: simpleshare-deb
+          path: simpleshare_*.deb
+          if-no-files-found: error
+          # WHY 3 Tage: nur Übergabe an den Release-Job; das Speicherlimit gilt fürs ganze Konto.
+          retention-days: 3

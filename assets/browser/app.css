@@ -1,0 +1,17 @@
+/* Seite „Mit Person in der Nähe teilen" (PLAN D42).  WHY schlicht: eine Aufgabe, große Bedienelemente. */
+:root { color-scheme: light dark; font-family: -apple-system, system-ui, sans-serif; }
+body { margin: 0; padding: 16px; }
+main { max-width: 560px; margin: 0 auto; }
+h1 { font-size: 1.4em; }
+label { display: block; margin: 16px 0 4px; font-weight: 600; }
+input[type=text], textarea { width: 100%; box-sizing: border-box; font-size: 1em; padding: 8px; }
+textarea { min-height: 6em; }
+button, .file { display: block; width: 100%; box-sizing: border-box; margin: 16px 0 0; padding: 14px;
+  font-size: 1.1em; border-radius: 10px; border: none; background: CanvasText; color: Canvas;
+  text-align: center; text-decoration: none; }
+button:disabled { opacity: .5; }
+.big { font-size: 1.3em; padding: 20px; }
+.hint { opacity: .75; font-size: .9em; }
+.error { color: #c62828; } /* regel-ok: C1 Fehler sind rot (Bedeutung) */
+progress { width: 100%; height: 12px; margin-top: 16px; }
+.hidden { display: none; }
