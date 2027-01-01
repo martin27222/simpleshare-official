@@ -97,7 +97,7 @@ mixin _GeneralDe on Strings {
   String get clipboardEmpty => 'Zwischenablage ist leer';
   @override
   String get clipboardEmptyOrImage =>
-      'Zwischenablage ist leer oder enthält ein Bild. Bilder bitte als Datei senden.';
+      'Zwischenablage ist leer oder enthält ein Bild. Bilder als Datei senden.';
   @override
   String filesSkipped(int n) =>
       '$n ${n == 1 ? 'Element' : 'Elemente'} nicht übernommen (Ordner, gesperrt oder Pfad zu lang).';
@@ -166,7 +166,7 @@ mixin _GeneralEn on Strings {
   String get clipboardEmpty => 'Clipboard is empty';
   @override
   String get clipboardEmptyOrImage =>
-      'Clipboard is empty or holds an image. Please send images as a file.';
+      'Clipboard is empty or holds an image. Send images as a file.';
   @override
   String filesSkipped(int n) =>
       '$n ${n == 1 ? 'item' : 'items'} not taken (folder, locked or path too long).';
