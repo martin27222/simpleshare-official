@@ -1,7 +1,6 @@
 // WHAT: Reine Regeln der App-Schicht: Einstellungen, Netz → Empfangs-Adressen, Laufplan, Zustellung, Empfänger-Vorgabe (PLAN D6, D9–D12, D26, D27, D29, D31, D34, R11).
 
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simpleshare/app/delivery.dart';
@@ -19,34 +18,10 @@ import 'package:simpleshare/core/store/local_store.dart';
 import 'package:simpleshare/core/store/models.dart';
 
 import '../support/harness.dart';
+import '../support/manifests.dart';
 
 const PeerPolicy live = PeerPolicy(allowLoopback: false);
 final AppSettings android = AppSettings.defaults(DevicePlatform.android);
-
-Manifest manifest({
-  ItemKind kind = ItemKind.file,
-  bool clipboard = false,
-  String name = 'bericht.pdf',
-  String mime = 'application/pdf',
-  int size = 10,
-  String? batchId,
-}) => Manifest(
-  itemId: randomId(),
-  sender: randomId(),
-  recipients: <String>[randomId()],
-  createdAt: DateTime.utc(2026, 12, 3),
-  kind: kind,
-  clipboard: clipboard,
-  ttlSec: null,
-  batchId: batchId,
-  name: name,
-  mime: mime,
-  size: size,
-  sha256: Uint8List(32),
-  chunkSize: 1024,
-  chunkCount: Manifest.chunkCountFor(size, 1024),
-  dek: Uint8List(32),
-);
 
 void main() {
   group('Einstellungen', () {
@@ -468,6 +443,19 @@ void main() {
         deliveryFor(m, android.copyWith(offerImageCopy: false), autoCopy: true),
         isA<SaveAs>(),
       );
+      // Linux/Windows: kein Bild in die Zwischenablage → speichern, auch mit alter Einstellung.
+      for (final DevicePlatform d in <DevicePlatform>[
+        DevicePlatform.linux,
+        DevicePlatform.windows,
+      ]) {
+        final Map<String, Object?> old = AppSettings.defaults(DevicePlatform.macos).toJson();
+        for (final AppSettings x in <AppSettings>[
+          AppSettings.defaults(d),
+          AppSettings.fromJson(old, d),
+        ]) {
+          expect(deliveryFor(m, x, autoCopy: true), isA<SaveAs>(), reason: d.name);
+        }
+      }
     });
 
     test('Datei: Downloads, gewählter Ordner, Galerie nur für Bilder/Videos (D11, D31)', () {

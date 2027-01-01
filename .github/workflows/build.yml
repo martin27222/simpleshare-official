@@ -1,4 +1,4 @@
-# Official-Repo: testet, baut APK + DMG + .deb und veröffentlicht sie als Release (Quelle für Obtainium und die
+# Official-Repo: testet, baut APK + DMG + .deb + Windows-ZIP und veröffentlicht sie als Release (Quelle für Obtainium und die
 # Direkt-Links der README).  Liegt im privaten Repo unter `.github/official/`; der Export legt ihn als
 # `.github/workflows/build.yml` ab.
 # WHY bei jedem Push auf main: Pushes kommen nur vom Export, also nur, wenn eine neue Version erscheinen soll;
@@ -69,9 +69,15 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
 
-  # Ein gescheitertes DMG/.deb hält die APK nicht auf (Lauf ist trotzdem rot).
+  exe:
+    needs: [version, tests]
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  # Ein gescheitertes DMG/.deb/ZIP hält die APK nicht auf (Lauf ist trotzdem rot).
   publish:
-    needs: [version, apk, dmg, deb]
+    needs: [version, apk, dmg, deb, exe]
     if: always() && needs.apk.result == 'success' && needs.apk.outputs.signed == 'true'
     uses: ./.github/workflows/publish.yml
     permissions:

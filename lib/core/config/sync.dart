@@ -65,3 +65,9 @@ const Duration remoteRecheckInterval = Duration(minutes: 5);
 /// hochgeladen" und wird bei jedem Abruf neu angesehen.  Danach nur noch im Prüfintervall.
 /// WHY: ein abgebrochener Upload soll nicht 24 h lang jeden Abruf verteuern.
 const Duration incompleteFastRecheck = Duration(minutes: 10);
+
+// --- Zustandsdateien unter Windows (`lib/core/store/json_file.dart`) ---
+/// Versuche, solange eine Datei gesperrt ist (Lesen und Ersetzen gleichzeitig, Virenscanner).
+/// WHY: Windows ersetzt eine Datei nicht, die gerade ein anderer Ablauf liest.
+const int lockedFileAttempts = 10;
+const Duration lockedFileRetryDelay = Duration(milliseconds: 20);

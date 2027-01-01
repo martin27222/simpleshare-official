@@ -38,5 +38,8 @@ DevicePlatform _kind() {
   if (Platform.isLinux) {
     return DevicePlatform.linux;
   }
+  if (Platform.isWindows) {
+    return DevicePlatform.windows;
+  }
   throw UnsupportedError('Plattform ${Platform.operatingSystem} wird noch nicht unterstützt');
 }

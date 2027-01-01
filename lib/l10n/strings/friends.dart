@@ -112,6 +112,7 @@ mixin _FriendsDe on Strings {
     DevicePlatform.android => 'Android',
     DevicePlatform.macos => 'macOS',
     DevicePlatform.linux => 'Linux',
+    DevicePlatform.windows => 'Windows',
   };
 }
 
@@ -187,5 +188,6 @@ mixin _FriendsEn on Strings {
     DevicePlatform.android => 'Android',
     DevicePlatform.macos => 'macOS',
     DevicePlatform.linux => 'Linux',
+    DevicePlatform.windows => 'Windows',
   };
 }

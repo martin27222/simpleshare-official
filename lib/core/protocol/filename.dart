@@ -15,6 +15,13 @@ final RegExp _forbidden = RegExp(r'[\x00-\x1f\x7f<>:"|?*]');
 /// Unsichtbare Richtungszeichen.  WHY: „foto\u202egpj.exe" sähe wie „fotoexe.jpg" aus.
 final RegExp _bidiControls = RegExp('[\u200e\u200f\u202a-\u202e\u2066-\u2069]');
 
+/// Gerätenamen von Windows („CON", „nul.txt", „COM1 .log" …).  WHY: Schreiben auf einen solchen
+/// Namen trifft dort ein Gerät statt einer Datei.
+final RegExp _windowsDevice = RegExp(
+  r'^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$) *(\.|$)',
+  caseSensitive: false,
+);
+
 /// Liefert einen Namen ohne Pfadanteil, der sich gefahrlos in einem Zielordner anlegen lässt.
 String sanitizeFileName(String name) {
   final String lastSegment = name.split(RegExp(r'[/\\]')).last;
@@ -29,6 +36,9 @@ String sanitizeFileName(String name) {
   }
   if (cleaned.isEmpty) {
     return fallbackFileName;
+  }
+  if (_windowsDevice.hasMatch(cleaned)) {
+    cleaned = '_$cleaned';
   }
   return _truncate(cleaned);
 }

@@ -39,11 +39,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mv "simpleshare-$VERSION.apk" SimpleShare.apk
-          # WHY nullglob: DMG und .deb fehlen, wenn sie nicht gewünscht oder gescheitert sind.
+          # WHY nullglob: DMG, .deb und ZIP fehlen, wenn sie nicht gewünscht oder gescheitert sind.
           shopt -s nullglob
           for f in SimpleShare-*.dmg; do mv "$f" SimpleShare.dmg; done
           for f in simpleshare_*.deb; do mv "$f" simpleshare.deb; done
-          files=(SimpleShare.apk SimpleShare.dmg simpleshare.deb)
+          for f in SimpleShare-*-windows.zip; do mv "$f" SimpleShare-windows.zip; done
+          # WHY nur Vorhandenes: ein fehlendes Paket soll die übrigen nicht aufhalten.
+          files=()
+          for f in SimpleShare.apk SimpleShare.dmg simpleshare.deb SimpleShare-windows.zip; do
+            if [ -e "$f" ]; then files+=("$f"); fi
+          done
           ls -l "${files[@]}"
           sha256sum "${files[@]}"
           gh release create "v$VERSION" "${files[@]}" \

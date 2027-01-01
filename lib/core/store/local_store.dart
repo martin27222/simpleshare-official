@@ -51,7 +51,7 @@ class LocalStore {
   Future<void> _removeDir(String parent, String id) async {
     final Directory dir = Directory(p.join(root.path, parent, _id(id)));
     if (await dir.exists()) {
-      await dir.delete(recursive: true);
+      await deleteWhileLocked(dir);
     }
   }
 
@@ -128,7 +128,7 @@ class LocalStore {
   Future<void> deleteOutboxPayload(String id) async {
     final File file = outboxPayload(id);
     if (await file.exists()) {
-      await file.delete();
+      await deleteWhileLocked(file);
     }
   }
 

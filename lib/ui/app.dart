@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:simpleshare/app/node.dart';
 import 'package:simpleshare/app/controller.dart';
+import 'package:simpleshare/app/platform_caps.dart';
 import 'package:simpleshare/app/platform_port.dart';
 import 'package:simpleshare/core/log.dart';
 import 'package:simpleshare/core/publiclink/link_record.dart';
@@ -122,6 +123,7 @@ class _SimpleShareAppState extends State<SimpleShareApp> with WidgetsBindingObse
     );
   }
 
+  // regel-ok: komplexitaet flacher switch je Meldungsart (sealed UiMessage), keine Verschachtelung
   void _onMessage(UiMessage message) {
     final BuildContext? context = _navigator.currentContext;
     if (context == null) {
@@ -144,7 +146,12 @@ class _SimpleShareAppState extends State<SimpleShareApp> with WidgetsBindingObse
         final NoticeText t = s.notice(notice);
         say('${t.title} – ${t.body}');
       case ClipboardEmpty():
-        say(s.clipboardEmpty);
+        // WHY: Linux/Windows lesen keine Bilder; „leer" wäre bei einem Bildschirmfoto falsch.
+        say(
+          hasImageClipboard(_controller.platform.kind) ? s.clipboardEmpty : s.clipboardEmptyOrImage,
+        );
+      case FilesSkipped(:final int count):
+        say(s.filesSkipped(count));
       case PickedFilesUnreadable():
         say(s.pickedFilesUnreadable);
       case NotSetUp():

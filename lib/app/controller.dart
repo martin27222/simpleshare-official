@@ -15,6 +15,7 @@ import 'package:simpleshare/app/intake.dart';
 import 'package:simpleshare/app/node.dart';
 import 'package:simpleshare/app/platform_port.dart';
 import 'package:simpleshare/app/settings.dart';
+import 'package:simpleshare/app/ui_messages.dart';
 import 'package:simpleshare/app/way_details.dart';
 import 'package:simpleshare/core/browser/browser_server.dart';
 import 'package:simpleshare/core/clock.dart';
@@ -41,6 +42,8 @@ import 'package:simpleshare/core/store/models.dart';
 import 'package:simpleshare/core/sync/enqueue.dart';
 import 'package:simpleshare/core/sync/progress.dart';
 
+export 'package:simpleshare/app/ui_messages.dart';
+
 const String _tag = 'app';
 
 enum AppPhase {
@@ -52,95 +55,6 @@ enum AppPhase {
 
   /// Start gescheitert (z. B. beschädigte Zustandsdatei); siehe `AppController.failure`.
   failed,
-}
-
-/// Kurze Rückmeldung an die Oberfläche.
-sealed class UiMessage {
-  const UiMessage();
-}
-
-final class ClipboardEmpty extends UiMessage {
-  const ClipboardEmpty();
-}
-
-/// Dateien wurden gewählt, aber keine ließ sich übernehmen (Plattform lieferte eine leere Liste).
-final class PickedFilesUnreadable extends UiMessage {
-  const PickedFilesUnreadable();
-}
-
-/// Etwas wurde geteilt, bevor das Gerät eingerichtet war.
-final class NotSetUp extends UiMessage {
-  const NotSetUp();
-}
-
-final class ShowDevices extends UiMessage {
-  const ShowDevices();
-}
-
-/// Speicherort für [itemId] (und dessen Stapel) erfragen.
-final class ChoosePlace extends UiMessage {
-  const ChoosePlace(this.itemId);
-
-  final String itemId;
-}
-
-final class NoticeMessage extends UiMessage {
-  const NoticeMessage(this.notice);
-
-  final Notice notice;
-}
-
-/// Elemente in der Outbox, für die noch ein Empfänger gewählt werden muss (PLAN D6).
-/// „Link für andere" ist nicht eingerichtet (Einstellungen).
-/// Dateien über der Höchstgröße (PLAN D8) wurden nicht angenommen.
-final class TooLarge extends UiMessage {
-  const TooLarge(this.names, this.maxBytes);
-
-  final List<String> names;
-  final int maxBytes;
-}
-
-/// „Als ZIP senden“ (D43): das ZIP wäre größer als [maxBytes]; nichts gesendet.
-final class ZipTooLarge extends UiMessage {
-  const ZipTooLarge(this.maxBytes);
-
-  final int maxBytes;
-}
-
-final class LinkNotSetUp extends UiMessage {
-  const LinkNotSetUp();
-}
-
-/// Inhalt ist größer als die Warngrenze: Antwort mit [AppController.confirmLargeLink].
-final class ConfirmLargeLink extends UiMessage {
-  const ConfirmLargeLink({required this.name, required this.size});
-
-  final String name;
-  final int size;
-}
-
-/// Link ist hochgeladen und liegt in der Zwischenablage.
-final class LinkReady extends UiMessage {
-  const LinkReady(this.record);
-
-  final LinkRecord record;
-}
-
-enum LinkFailure {
-  /// Über 4 GiB bzw. über den Grenzen eines ZIP ohne zip64.
-  tooLarge,
-
-  /// Lesen, Packen oder Hochladen gescheitert.
-  failed,
-}
-
-final class LinkFailed extends UiMessage {
-  const LinkFailed(this.reason, {this.code});
-
-  final LinkFailure reason;
-
-  /// Fehlernummer im Fehlerprotokoll (UX E1); `null` bei [LinkFailure.tooLarge] (Eingabe, E3).
-  final String? code;
 }
 
 /// Ein Link wird gebaut ([total] 0) bzw. hochgeladen ([done] von [total] Stücken).
@@ -541,6 +455,7 @@ class AppController extends ChangeNotifier {
       _say(const NotSetUp());
       return;
     }
+    _reportSkipped(shared);
     final int maxBytes = node.settings.directMaxBytes;
     final ({Shared? rest, List<String> tooLarge}) screened = await dropTooLarge(shared, maxBytes);
     if (screened.tooLarge.isNotEmpty) {
@@ -567,16 +482,26 @@ class AppController extends ChangeNotifier {
     );
     final List<String> ids = await enqueueShared(store, accepted, target: target, clock: clock);
     if (target == null) {
-      _pendingSend = PendingSend(ids, leaveAfter: viaSystem);
-      _changed();
-      if (viaSystem) {
-        await platform.showApp();
-      }
-      // PLAN D22: Suche beginnt mit dem Öffnen der Empfängerliste; niemand wartet darauf.
-      _guard(node.searchDevices());
+      await _askRecipient(node, ids, viaSystem: viaSystem);
     } else {
       await _dispatch(ids.length, leaveAfter: viaSystem);
     }
+  }
+
+  /// Öffnet die Empfängerliste für [ids].
+  Future<void> _askRecipient(AppNode node, List<String> ids, {required bool viaSystem}) async {
+    // WHY verwerfen: wie bei `_offerAgain` gilt das zuletzt Geteilte; die alte Auswahl bliebe
+    // sonst ohne Empfänger in der Outbox liegen.
+    if (_pendingSend case final PendingSend old?) {
+      await discardUnsent(store, old.itemIds);
+    }
+    _pendingSend = PendingSend(ids, leaveAfter: viaSystem);
+    _changed();
+    if (viaSystem) {
+      await platform.showApp();
+    }
+    // PLAN D22: Suche beginnt mit dem Öffnen der Empfängerliste; niemand wartet darauf.
+    _guard(node.searchDevices());
   }
 
   Future<void> _discardFiles(Shared shared) async {
@@ -674,13 +599,35 @@ class AppController extends ChangeNotifier {
   }
 
   /// Knopf oder Kachel „Zwischenablage senden" (PLAN D28).
+  /// WHY `showApp` bei [viaSystem]: aus der Leiste ist das Fenster oft verborgen; Meldung und
+  /// Fehler sähe sonst niemand.
   Future<void> sendClipboard({required bool viaSystem}) async {
-    final Shared? shared = await platform.readClipboard();
+    final Shared? shared = await _shownOnFailure(platform.readClipboard(), show: viaSystem);
     if (shared == null) {
+      if (viaSystem) {
+        await platform.showApp();
+      }
       _say(const ClipboardEmpty());
       return;
     }
     await send(shared, viaSystem: viaSystem);
+  }
+
+  void _reportSkipped(Shared? shared) {
+    if (shared case SharedFiles(:final int skipped) when skipped > 0) {
+      _say(FilesSkipped(skipped));
+    }
+  }
+
+  Future<T> _shownOnFailure<T>(Future<T> work, {required bool show}) async {
+    try {
+      return await work;
+    } on Object {
+      if (show) {
+        await platform.showApp();
+      }
+      rethrow;
+    }
   }
 
   /// Knopf „Datei senden".
@@ -771,11 +718,14 @@ class AppController extends ChangeNotifier {
   /// „Meine Links" → „Zwischenablage als Link".
   Future<void> linkFromClipboard() async {
     final Shared? shared = await platform.readClipboard();
+    _reportSkipped(shared);
     switch (shared) {
       case null:
         _say(const ClipboardEmpty());
       case SharedText(:final String text):
         await _runLink(() async => LinkText(text), cleanup: () async {});
+      case SharedFiles(:final List<IncomingFile> files) when files.isEmpty:
+        break; // WHY: schon als ausgelassen gemeldet.
       case SharedFiles(:final List<IncomingFile> files):
         await _runLink(() async => _linkFiles(files), cleanup: () => _discardFiles(shared));
     }

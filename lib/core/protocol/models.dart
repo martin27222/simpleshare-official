@@ -13,7 +13,7 @@ import 'package:simpleshare/core/webdav/server_url.dart';
 
 enum ItemKind { file, text, link, image }
 
-enum DevicePlatform { android, macos, linux }
+enum DevicePlatform { android, macos, linux, windows }
 
 const int _sha256Bytes = 32;
 const int _maxMimeLength = 255;

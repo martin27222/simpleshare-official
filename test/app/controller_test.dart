@@ -240,6 +240,36 @@ void main() {
       expect(mac.platform.saved.single.name, 'bild.jpg');
     });
 
+    test(
+      'Zweites Teilen bei offener Empfängerliste ersetzt das erste; Ausgelassenes gemeldet',
+      () async {
+        final IncomingFile a = await tempFile('a.txt', <int>[1], mime: 'text/plain');
+        final IncomingFile b = await tempFile('b.txt', <int>[2], mime: 'text/plain');
+        phone.platform.emit(ShareIntent(SharedFiles(<IncomingFile>[a]), shortcutDeviceId: null));
+        await until(() => phone.controller.pendingSend != null);
+        final List<String> first = phone.controller.pendingSend!.itemIds;
+        phone.platform.emit(
+          ShareIntent(SharedFiles(<IncomingFile>[b], skipped: 2), shortcutDeviceId: null),
+        );
+        await until(() => phone.controller.pendingSend?.itemIds != first);
+        expect((await phone.controller.store.outbox()).single.meta.name, 'b.txt');
+        expect(phone.messages.whereType<FilesSkipped>().single.count, 2);
+      },
+    );
+
+    test(
+      'Nur Ausgelassenes (z. B. ein Ordner): Meldung im gezeigten Fenster, nichts gesendet',
+      () async {
+        phone.platform.emit(
+          const ShareIntent(SharedFiles(<IncomingFile>[], skipped: 1), shortcutDeviceId: null),
+        );
+        await until(() => phone.platform.shown == 1);
+        expect(phone.messages.whereType<FilesSkipped>().single.count, 1);
+        expect(await phone.controller.store.outbox(), isEmpty);
+        expect(phone.controller.pendingSend, isNull);
+      },
+    );
+
     test('Als ZIP senden: mehrere Dateien kommen als EINE ZIP-Datei an (D43)', () async {
       final IncomingFile a = await tempFile('bild.jpg', <int>[1, 2, 3], mime: 'image/jpeg');
       final IncomingFile b = await tempFile('notiz.txt', utf8.encode('hallo'), mime: 'text/plain');
@@ -359,6 +389,11 @@ void main() {
       phone.platform.emit(const ClipboardIntent());
       await until(() => phone.messages.isNotEmpty);
       expect(phone.messages.single, isA<ClipboardEmpty>());
+      expect(
+        phone.platform.shown,
+        1,
+        reason: 'aus der Leiste: Fenster zeigen, sonst keine Meldung',
+      );
       expect(phone.platform.left, 0);
 
       phone.platform.clipboardContent = const SharedText('aus der Ablage');

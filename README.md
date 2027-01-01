@@ -1,25 +1,26 @@
 # SimpleShare
 
 
-**SimpleShare schickt Dateien, Text, Links und die Zwischenablage zwischen eigenen Geräten: Android (auch zwischen GrapheneOS-Profilen), macOS und Linux.  Immer Ende-zu-Ende-verschlüsselt, und es kommt immer an: im WLAN direkt, unterwegs über VPN, sonst über den eigenen verschlüsselten Speicher.**
+**SimpleShare schickt Dateien, Text, Links und die Zwischenablage zwischen eigenen Geräten: Android (auch zwischen GrapheneOS-Profilen), macOS, Linux und Windows.  Immer Ende-zu-Ende-verschlüsselt, und es kommt immer an: im WLAN direkt, unterwegs über VPN, sonst über den eigenen verschlüsselten Speicher.**
 
-| Android | macOS | Linux |
-|---|---|---|
-| **Beta** | **Beta** | **Alpha** (neu, wenig im Alltag erprobt) |
+| Android | macOS | Linux | Windows |
+|---|---|---|---|
+| **Beta** | **Beta** | **Alpha** (neu, wenig im Alltag erprobt) | **Alpha** (neu, noch ungetestet) |
 
 **Fehler gefunden?**  Bitte [hier melden](https://github.com/martin27222/simpleshare-official/issues), am besten mit Debug-Log: Einstellungen → Fehler → Debug-Log einschalten (läuft 24 h), Fehler nachstellen, Log teilen.  Das Log enthält keine Namen, Inhalte oder Schlüssel; Adressen und Pfade sind geschwärzt.
 
 
 ## Installieren
 
-| | Android 12+ | macOS (Apple Silicon) | Linux x86_64 (Debian 12/13, GNOME) |
-|---|---|---|---|
-| **Obtainium** (empfohlen, Updates automatisch) | [In Obtainium hinzufügen](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.martin27222.simpleshare%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmartin27222%2Fsimpleshare-official%22%2C%22author%22%3A%22martin27222%22%2C%22name%22%3A%22SimpleShare%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22SimpleShare%5B.%5Dapk%24%5C%22%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2241%3AC1%3A1E%3A09%3A81%3A44%3A55%3A40%3A3B%3ABF%3A86%3A27%3AE6%3AC6%3A1E%3A84%3AB9%3A23%3ADD%3A27%3A4B%3A26%3ABD%3A7D%3ADB%3A93%3A85%3A91%3AD4%3A43%3A20%3A27%5C%22%7D%22%7D) | – | – |
-| **Direkt** (neueste Version) | [SimpleShare.apk](https://github.com/martin27222/simpleshare-official/releases/latest/download/SimpleShare.apk) | [SimpleShare.dmg](https://github.com/martin27222/simpleshare-official/releases/latest/download/SimpleShare.dmg) | [simpleshare.deb](https://github.com/martin27222/simpleshare-official/releases/latest/download/simpleshare.deb) |
-| **QR-Code für Obtainium** (am PC öffnen, mit dem Handy scannen) | [QR-Code zeigen](art/install/qr_obtainium.svg) | | |
+| | Android 12+ | macOS (Apple Silicon) | Linux x86_64 (Debian 12/13, GNOME) | Windows 10/11 x64 |
+|---|---|---|---|---|
+| **Obtainium** (empfohlen, Updates automatisch) | [In Obtainium hinzufügen](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.martin27222.simpleshare%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmartin27222%2Fsimpleshare-official%22%2C%22author%22%3A%22martin27222%22%2C%22name%22%3A%22SimpleShare%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22SimpleShare%5B.%5Dapk%24%5C%22%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2241%3AC1%3A1E%3A09%3A81%3A44%3A55%3A40%3A3B%3ABF%3A86%3A27%3AE6%3AC6%3A1E%3A84%3AB9%3A23%3ADD%3A27%3A4B%3A26%3ABD%3A7D%3ADB%3A93%3A85%3A91%3AD4%3A43%3A20%3A27%5C%22%7D%22%7D) | – | – | – |
+| **Direkt** (neueste Version) | [SimpleShare.apk](https://github.com/martin27222/simpleshare-official/releases/latest/download/SimpleShare.apk) | [SimpleShare.dmg](https://github.com/martin27222/simpleshare-official/releases/latest/download/SimpleShare.dmg) | [simpleshare.deb](https://github.com/martin27222/simpleshare-official/releases/latest/download/simpleshare.deb) | [SimpleShare-windows.zip](https://github.com/martin27222/simpleshare-official/releases/latest/download/SimpleShare-windows.zip) |
+| **QR-Code für Obtainium** (am PC öffnen, mit dem Handy scannen) | [QR-Code zeigen](art/install/qr_obtainium.svg) | | | |
 
 - **macOS:** Beim ersten Start Rechtsklick → „Öffnen“ (App ist nicht von Apple beglaubigt).
 - **Linux:** `sudo apt install ./simpleshare.deb`.  Symbol in der Leiste braucht unter GNOME die Erweiterung „AppIndicator“.
+- **Windows:** ZIP entpacken, `SimpleShare\SimpleShare.exe` starten.  Beim ersten Start warnt Windows (App nicht signiert): „Weitere Informationen“ → „Trotzdem ausführen“.  Danach fragt die Windows-Firewall: „Private Netzwerke“ zulassen, sonst kommt im WLAN nichts direkt an (Freunde: gar nichts).
 
 Der Obtainium-Link enthält den Schlüssel-Hash: Obtainium installiert nur ein APK mit genau diesem Schlüssel, auch beim ersten Mal.
 
@@ -67,7 +68,7 @@ Stand 31.12.2026 (LocalSend 1.19.2, KDE Connect Android 1.37.9), geprüft im Que
 
 **1. Zwischenablage senden** – Text oder Link mit einem Tipp an alle eigenen Geräte (Android: Schnelleinstellung; Linux: Tastenkürzel).
 
-**2. Dateien senden** – über das Teilen-Menü, per Drag & Drop oder „Öffnen mit“.  Ein Tipp auf das Gerät, fertig.
+**2. Dateien senden** – über das Teilen-Menü, per Drag & Drop oder „Öffnen mit“ (Windows: Drag & Drop oder Leistensymbol).  Ein Tipp auf das Gerät, fertig.
 
 **3. Kommt immer an** – kein gemeinsames WLAN → über VPN.  Auch kein VPN aktiv → über den eigenen Speicher.  Alles automatisch.
 
@@ -88,7 +89,7 @@ Sicherheit und Privatsphäre kommen zuerst, von Anfang an eingebaut.
 - **Niemand kann sich als eines der Geräte ausgeben.**  Jede Sendung ist unterschrieben.  (Ed25519 je Gerät)
 - **Neue Geräte nur mit Zustimmung.**  Ein vorhandenes Gerät muss sie bestätigen (Prüfcode vergleichen).
 - **Fremde bekommen keine Antwort.**  Die App antwortet im Netz nur den eigenen Geräten und nur in privaten Netzen.  (Offener Port nur auf erlaubten Schnittstellen, stumm gegenüber Fremden)
-- **Standort-Recht nur für den WLAN-Namen** (Android, macOS; optional).  Das System verrät den Namen des WLANs nur Apps mit Standort-Recht.  SimpleShare braucht ihn nur für „im Hintergrund nur in vertrauten WLANs empfangen“ und liest nie einen Ort.
+- **Standort-Recht nur für den WLAN-Namen** (Android, macOS, Windows; optional).  Das System verrät den Namen des WLANs nur Apps mit Standort-Recht.  SimpleShare braucht ihn nur für „im Hintergrund nur in vertrauten WLANs empfangen“ und liest nie einen Ort.
 - **Kein eigener Server, kein Konto bei SimpleShare, kein Tracking.**
 - Details: [`docs/PROTOCOL.md`](docs/PROTOCOL.md).  Sicherheitslücke gefunden?  Bitte vertraulich über [GitHub Security Advisories](https://github.com/martin27222/simpleshare-official/security/advisories/new).
 
@@ -104,7 +105,7 @@ Sicherheit und Privatsphäre kommen zuerst, von Anfang an eingebaut.
 
 - Linux: kein Autostart, Updates nur per neuem `.deb`; Zwischenablage unter Wayland nur mit Fenster im Vordergrund.
 - macOS: nicht im App Store.
-- Windows: Alpha in Vorbereitung.
+- Windows: Alpha, noch ungetestet; ZIP ohne Installer (kein Autostart, Updates nur per neuem ZIP), keine Bilder in der Zwischenablage.
 - iOS: nicht unterstützt.
 
 
@@ -120,16 +121,16 @@ Apache-2.0 ([LICENSE](LICENSE)).  Enthält die EFF-Wortliste (CC BY 3.0 US), sie
 
 # English
 
-**SimpleShare sends files, text, links and the clipboard between your own devices: Android (also between GrapheneOS profiles), macOS and Linux.  Always end-to-end encrypted, and it always arrives: directly on Wi-Fi, over VPN when away, otherwise through your own encrypted storage.**
+**SimpleShare sends files, text, links and the clipboard between your own devices: Android (also between GrapheneOS profiles), macOS, Linux and Windows.  Always end-to-end encrypted, and it always arrives: directly on Wi-Fi, over VPN when away, otherwise through your own encrypted storage.**
 
-| Android | macOS | Linux |
-|---|---|---|
-| **Beta** | **Beta** | **Alpha** (new, little real-world use) |
+| Android | macOS | Linux | Windows |
+|---|---|---|---|
+| **Beta** | **Beta** | **Alpha** (new, little real-world use) | **Alpha** (new, untested) |
 
 **Found a bug?**  Please [report it here](https://github.com/martin27222/simpleshare-official/issues), ideally with a debug log: Settings → Errors → enable debug log (runs 24 h), reproduce, share the log.  The log contains no names, content or keys; addresses and paths are redacted.
 
 ## Install
-Same links as above: [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.martin27222.simpleshare%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmartin27222%2Fsimpleshare-official%22%2C%22author%22%3A%22martin27222%22%2C%22name%22%3A%22SimpleShare%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22SimpleShare%5B.%5Dapk%24%5C%22%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2241%3AC1%3A1E%3A09%3A81%3A44%3A55%3A40%3A3B%3ABF%3A86%3A27%3AE6%3AC6%3A1E%3A84%3AB9%3A23%3ADD%3A27%3A4B%3A26%3ABD%3A7D%3ADB%3A93%3A85%3A91%3AD4%3A43%3A20%3A27%5C%22%7D%22%7D) · [SimpleShare.apk](https://github.com/martin27222/simpleshare-official/releases/latest/download/SimpleShare.apk) · [SimpleShare.dmg](https://github.com/martin27222/simpleshare-official/releases/latest/download/SimpleShare.dmg) · [simpleshare.deb](https://github.com/martin27222/simpleshare-official/releases/latest/download/simpleshare.deb) · [QR code for Obtainium](art/install/qr_obtainium.svg).  macOS: first start via right-click → Open.  Verify the APK with AppVerifier (block above).
+Same links as above: [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.martin27222.simpleshare%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmartin27222%2Fsimpleshare-official%22%2C%22author%22%3A%22martin27222%22%2C%22name%22%3A%22SimpleShare%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22SimpleShare%5B.%5Dapk%24%5C%22%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2241%3AC1%3A1E%3A09%3A81%3A44%3A55%3A40%3A3B%3ABF%3A86%3A27%3AE6%3AC6%3A1E%3A84%3AB9%3A23%3ADD%3A27%3A4B%3A26%3ABD%3A7D%3ADB%3A93%3A85%3A91%3AD4%3A43%3A20%3A27%5C%22%7D%22%7D) · [SimpleShare.apk](https://github.com/martin27222/simpleshare-official/releases/latest/download/SimpleShare.apk) · [SimpleShare.dmg](https://github.com/martin27222/simpleshare-official/releases/latest/download/SimpleShare.dmg) · [simpleshare.deb](https://github.com/martin27222/simpleshare-official/releases/latest/download/simpleshare.deb) · [SimpleShare-windows.zip](https://github.com/martin27222/simpleshare-official/releases/latest/download/SimpleShare-windows.zip) · [QR code for Obtainium](art/install/qr_obtainium.svg).  macOS: first start via right-click → Open.  Windows: unzip, start `SimpleShare\SimpleShare.exe`; on the first start Windows warns (app not signed): "More info" → "Run anyway"; then allow "Private networks" in the firewall prompt, otherwise nothing arrives directly on Wi-Fi (friends: nothing at all).  Verify the APK with AppVerifier (block above).
 
 ## Why SimpleShare?
 | | SimpleShare | LocalSend | KDE Connect |
@@ -159,7 +160,7 @@ As of 2026-12-31 (LocalSend 1.19.2, KDE Connect Android 1.37.9), checked in the 
 
 ## Features
 1. **Send clipboard** to all your devices with one tap (Android: Quick Settings tile; Linux: keyboard shortcut).
-2. **Send files** via share menu, drag & drop or "Open with".
+2. **Send files** via share menu, drag & drop or "Open with" (Windows: drag & drop or tray icon).
 3. **Always arrives:** no shared Wi-Fi → VPN.  No active VPN either → your own storage.  All automatic.
 4. **Share with a person nearby via their browser** (Android), no app needed on their side.
 5. **Share with friends who have the app:** no account; pair once on the same Wi-Fi by comparing 4 words.  The friend stays saved until removed: whenever you are on the same Wi-Fi, you can send, also from your other devices.
@@ -171,12 +172,12 @@ Security and privacy first, by design.
 - **Nobody can pose as one of your devices.**  Every item is signed.  (Ed25519 per device)
 - **New devices only with consent:** confirmed on an existing device.
 - **Strangers get no reply:** the app answers only your own devices, only on private networks.
-- **Location permission only for the Wi-Fi name** (Android, macOS; optional).  The system reveals the Wi-Fi name only to apps with location permission.  SimpleShare needs it only for "receive in background only on trusted Wi-Fi" and never reads a location.
+- **Location permission only for the Wi-Fi name** (Android, macOS, Windows; optional).  The system reveals the Wi-Fi name only to apps with location permission.  SimpleShare needs it only for "receive in background only on trusted Wi-Fi" and never reads a location.
 - **No SimpleShare server, no account, no tracking.**
 - Details: [`docs/PROTOCOL.md`](docs/PROTOCOL.md).  Vulnerability?  Report privately via [GitHub Security Advisories](https://github.com/martin27222/simpleshare-official/security/advisories/new).
 
 ## Limitations
-Linux: no autostart, updates by new `.deb` only, clipboard under Wayland only with the window in front.  macOS: not in the App Store.  Windows: alpha in preparation.  iOS: not supported.
+Linux: no autostart, updates by new `.deb` only, clipboard under Wayland only with the window in front.  macOS: not in the App Store.  Windows: alpha, untested yet; ZIP without installer (no autostart, updates by new ZIP only), no images in the clipboard.  iOS: not supported.
 
 ## License
 Apache-2.0.  Includes the EFF Large Wordlist (CC BY 3.0 US), see `NOTICE`.

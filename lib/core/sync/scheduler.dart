@@ -7,7 +7,9 @@ import 'package:simpleshare/core/protocol/models.dart';
 /// Wählbare Intervalle in Minuten (zusätzlich „Aus").
 List<int> pollMinuteChoices(DevicePlatform platform) => switch (platform) {
   DevicePlatform.android => config.androidBackgroundPollMinutes,
-  DevicePlatform.macos || DevicePlatform.linux => config.desktopPollMinutes,
+  DevicePlatform.macos ||
+  DevicePlatform.linux ||
+  DevicePlatform.windows => config.desktopPollMinutes,
 };
 
 /// Abstand bis zum nächsten Abruf.  `null` = kein Timer (Einstellung „Aus").

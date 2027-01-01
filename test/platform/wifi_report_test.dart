@@ -43,6 +43,27 @@ void main() {
     expect(linuxSecurity(flags: 1, wpa: 0, rsn: 0x8), WifiSecurity.unknown);
   });
 
+  test('Windows: DOT11_AUTH_ALGORITHM + Verschlüsselung', () {
+    expect(windowsSecurity(auth: 1, encrypted: false), WifiSecurity.open);
+    expect(windowsSecurity(auth: 1, encrypted: true), WifiSecurity.wep);
+    expect(windowsSecurity(auth: 2, encrypted: true), WifiSecurity.wep);
+    expect(windowsSecurity(auth: 7, encrypted: true), WifiSecurity.personal);
+    expect(windowsSecurity(auth: 9, encrypted: true), WifiSecurity.personal);
+    expect(windowsSecurity(auth: 6, encrypted: true), WifiSecurity.enterprise);
+    expect(windowsSecurity(auth: 11, encrypted: true), WifiSecurity.enterprise);
+    expect(windowsSecurity(auth: 10, encrypted: true), WifiSecurity.owe);
+    expect(windowsSecurity(auth: 5, encrypted: false), WifiSecurity.unknown);
+    expect(windowsSecurity(auth: 0x80000001, encrypted: true), WifiSecurity.unknown);
+    expect(
+      readWifi(<String, Object?>{
+        'ssid': 'Zuhause',
+        'wifiAuth': 7,
+        'wifiEncrypted': true,
+      }, DevicePlatform.windows),
+      const KnownWifi('Zuhause', WifiSecurity.personal),
+    );
+  });
+
   test('Eintrag: Grund, Name + Sicherung, leerer Name, fehlende Felder fallen auf', () {
     expect(
       readWifi(<String, Object?>{'wifiUnreadable': 'permission'}, DevicePlatform.android),

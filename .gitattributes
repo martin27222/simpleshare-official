@@ -1,6 +1,7 @@
 # WHY: erzeugter oder fremder Code ist von den Prüfungen (lint, Dateiköpfe) ausgenommen (cc § Hook lint.py).
 # Flutter erzeugt diese Dateien bei jedem Bau neu; ein Dateikopf darin ginge verloren.
 linux/flutter/generated_plugin_registrant.* linguist-generated
+windows/flutter/generated_plugin_registrant.* linguist-generated
 macos/Flutter/GeneratedPluginRegistrant.swift linguist-generated
 # @noble/ciphers, gebündelt durch tool/browser_noble.sh (nicht von Hand ändern).
 assets/browser/noble-aes.js linguist-vendored

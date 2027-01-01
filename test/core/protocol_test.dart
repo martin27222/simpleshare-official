@@ -289,7 +289,7 @@ void main() {
       bad(<String, Object?>{'id': 'x'});
       bad(<String, Object?>{'name': ''});
       bad(<String, Object?>{'name': 'n' * 65});
-      bad(<String, Object?>{'platform': 'windows'});
+      bad(<String, Object?>{'platform': 'ios'});
       bad(<String, Object?>{'publicKey': b64Encode(filled(31, 4))});
       bad(<String, Object?>{'approvedBy': idB});
       bad(<String, Object?>{'approvalSig': b64Encode(filled(64, 1))});
@@ -380,6 +380,17 @@ void main() {
       expect(sanitizeFileName('...versteckt'), '_versteckt');
       expect(sanitizeFileName('name. . '), 'name');
       expect(sanitizeFileName('  Urlaub 2026.jpg '), 'Urlaub 2026.jpg');
+    });
+
+    test('Gerätenamen von Windows bekommen „_" davor', () {
+      expect(sanitizeFileName('CON'), '_CON');
+      expect(sanitizeFileName('nul.txt'), '_nul.txt');
+      expect(sanitizeFileName('Com1 .log'), '_Com1 .log');
+      expect(sanitizeFileName('lpt³.tar.gz'), '_lpt³.tar.gz');
+      expect(sanitizeFileName(r'CONOUT$'), r'_CONOUT$');
+      expect(sanitizeFileName('console.txt'), 'console.txt');
+      expect(sanitizeFileName('com10.txt'), 'com10.txt');
+      expect(sanitizeFileName('aux_daten.csv'), 'aux_daten.csv');
     });
 
     test('lange Namen: höchstens 200 Bytes, Endung bleibt', () {

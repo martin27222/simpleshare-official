@@ -283,10 +283,14 @@ class SettingsScreen extends StatelessWidget {
               settings.copyTextAutomatically,
               (bool v) => settings.copyWith(copyTextAutomatically: v),
             ),
-            toggle(
-              s.setOfferImageCopy,
-              settings.offerImageCopy,
-              (bool v) => settings.copyWith(offerImageCopy: v),
+            // WHY Visibility statt `if`: hält `build` unter der Komplexitätsgrenze.
+            Visibility(
+              visible: hasImageClipboard(controller.platform.kind),
+              child: toggle(
+                s.setOfferImageCopy,
+                settings.offerImageCopy,
+                (bool v) => settings.copyWith(offerImageCopy: v),
+              ),
             ),
             FoldSection(
               key: const ValueKey<String>('fold-deadlines'),

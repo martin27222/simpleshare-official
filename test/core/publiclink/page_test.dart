@@ -204,6 +204,8 @@ void main() {
       r'..\..\x.txt',
       'a<b>:c.txt',
       'normal.pdf',
+      'NUL.txt',
+      'com1 .log',
       '${'ä' * 150}.jpeg',
       'x' * 255,
     ];

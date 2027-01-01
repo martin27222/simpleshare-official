@@ -1,7 +1,7 @@
-// WHAT: Dart-Seite der Plattform-Schnittstelle für Android, macOS und Linux: reicht jeden Auftrag über EINEN Kanal an die native Seite und übersetzt deren Meldungen in typisierte Absichten.
+// WHAT: Dart-Seite der Plattform-Schnittstelle für Android, macOS, Linux und Windows: reicht jeden Auftrag über EINEN Kanal an die native Seite und übersetzt deren Meldungen in typisierte Absichten.
 // WHY: eine Klasse für alle, weil der Kanal derselbe Vertrag ist; zwei Kopien liefen auseinander.
 // Keine Logik: die native Seite führt aus, `lib/app` entscheidet; hier werden nur Formate gewandelt.
-// Feldnamen müssen zu `Bridge.kt`, `Bridge.swift` UND `linux/runner/bridge_calls.cc` (Dart → Linux) bzw. `bridge.cc` (Linux → Dart) passen.
+// Feldnamen müssen zu `Bridge.kt`, `Bridge.swift`, `linux/runner/bridge_calls.cc` (Dart → Linux) bzw. `bridge.cc` (Linux → Dart) UND `windows/runner/bridge_calls.cpp` bzw. `bridge.cpp` passen.
 
 import 'dart:async';
 import 'dart:io';
@@ -47,7 +47,11 @@ List<IncomingFile> _files(Object? value) => switch (value) {
 Shared? _shared(Map<String, Object?> map, {required bool fromClipboard}) {
   if (map['files'] != null) {
     final List<IncomingFile> files = _files(map['files']);
-    return files.isEmpty ? null : SharedFiles(files, fromClipboard: fromClipboard);
+    // WHY fehlend = 0: nur Windows meldet Ausgelassenes; die anderen übergeben nie Ordner.
+    final int skipped = readOptional<int>(map, 'skipped') ?? 0;
+    return files.isEmpty && skipped == 0
+        ? null
+        : SharedFiles(files, fromClipboard: fromClipboard, skipped: skipped);
   }
   return switch (readOptional<String>(map, 'text')) {
     null || '' => null,
@@ -312,7 +316,9 @@ class ChannelPlatform implements AppPlatform {
   /// Android öffnet das Fenster selbst, sobald etwas geteilt wird.
   @override
   Future<void> showApp() => switch (kind) {
-    DevicePlatform.macos || DevicePlatform.linux => _channel.invokeMethod<void>('showWindow'),
+    DevicePlatform.macos ||
+    DevicePlatform.linux ||
+    DevicePlatform.windows => _channel.invokeMethod<void>('showWindow'),
     DevicePlatform.android => Future<void>.value(),
   };
 
@@ -336,13 +342,13 @@ class ChannelPlatform implements AppPlatform {
   @override
   Future<void> stopHotspot() => switch (kind) {
     DevicePlatform.android => _channel.invokeMethod<void>('hotspotStop'),
-    DevicePlatform.macos || DevicePlatform.linux => Future<void>.value(),
+    DevicePlatform.macos || DevicePlatform.linux || DevicePlatform.windows => Future<void>.value(),
   };
 
   @override
   Future<void> openWifiSettings() => switch (kind) {
     DevicePlatform.android => _channel.invokeMethod<void>('openWifiPanel'),
-    DevicePlatform.macos || DevicePlatform.linux => Future<void>.value(),
+    DevicePlatform.macos || DevicePlatform.linux || DevicePlatform.windows => Future<void>.value(),
   };
 
   @override
@@ -354,8 +360,10 @@ class ChannelPlatform implements AppPlatform {
           (WifiPermission p) => p.name == answer,
           orElse: () => throw StateError('wifiNameAllow: unbekannte Antwort $answer'),
         );
-      case DevicePlatform.linux:
-        // WHY granted: Linux liest den Namen ohne Recht (NetworkManager); nichts zu erlauben.
+      case DevicePlatform.linux || DevicePlatform.windows:
+        // WHY granted: Linux liest den Namen ohne Recht (NetworkManager).  Windows kennt kein
+        // Recht je App zum Erfragen; fehlt die Standort-Freigabe, meldet es `locationOff`
+        // (→ [openLocationSettings]).
         return WifiPermission.granted;
     }
   }
@@ -364,13 +372,14 @@ class ChannelPlatform implements AppPlatform {
   Future<void> openPermissionSettings() => switch (kind) {
     DevicePlatform.android ||
     DevicePlatform.macos => _channel.invokeMethod<void>('permissionSettings'),
-    DevicePlatform.linux => Future<void>.value(),
+    DevicePlatform.linux || DevicePlatform.windows => Future<void>.value(),
   };
 
   @override
   Future<void> openLocationSettings() => switch (kind) {
     DevicePlatform.android ||
-    DevicePlatform.macos => _channel.invokeMethod<void>('locationSettings'),
+    DevicePlatform.macos ||
+    DevicePlatform.windows => _channel.invokeMethod<void>('locationSettings'),
     DevicePlatform.linux => Future<void>.value(),
   };
 
@@ -386,7 +395,7 @@ class ChannelPlatform implements AppPlatform {
           Log.d('platform', 'Netz-Befund gescheitert: ${e.code}');
           return '';
         }
-      case DevicePlatform.macos || DevicePlatform.linux:
+      case DevicePlatform.macos || DevicePlatform.linux || DevicePlatform.windows:
         return '';
     }
   }

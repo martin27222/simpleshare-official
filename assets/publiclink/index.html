@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VoVMlMTikocS0qekm3y2Wt3x6stf8EWiUwUfsP7p1NY='; style-src 'sha256-hdRlCd1cXKSnwW0sMJvGrGIMPP1yTD4qpTQLqjQPvMg='; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qZqbiIbLGlV3djkmvdxfZv/yuXB6FpOvmDxCbYapzLo='; style-src 'sha256-hdRlCd1cXKSnwW0sMJvGrGIMPP1yTD4qpTQLqjQPvMg='; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>SimpleShare</title>
 <style>
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
@@ -224,14 +224,20 @@ li button { padding: .4rem .8rem; }
   }
 
   // Wie sanitizeFileName (lib/core/protocol/filename.dart): letzter Pfadteil, ohne Richtungs-
-  // zeichen (tarnen Endungen), Steuer- und Sonderzeichen, ohne Punkt am Anfang oder Ende.
+  // zeichen (tarnen Endungen), Steuer- und Sonderzeichen, ohne Punkt am Anfang oder Ende, ohne
+  // Gerätenamen von Windows.
   function safeName(name) {
     let last = name.split(/[\\/]/).pop()
       .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
       .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_')
       .trim().replace(/[. ]+$/, '');
     if (last.startsWith('.')) { last = last.replace(/^\.+/, '_'); }
-    return last ? truncateName(last) : 'download';
+    if (!last) { return 'download'; }
+    // Gerätenamen von Windows („CON", „nul.txt" …) treffen dort ein Gerät statt einer Datei.
+    if (/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$) *(\.|$)/i.test(last)) {
+      last = '_' + last;
+    }
+    return truncateName(last);
   }
 
   // Neue Datei im gewählten Ordner; vorhandene Namen nie überschreiben: „name (2).ext" …

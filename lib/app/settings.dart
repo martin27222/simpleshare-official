@@ -4,6 +4,7 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:simpleshare/app/platform_caps.dart';
 import 'package:simpleshare/app/wifi_trust.dart';
 import 'package:simpleshare/core/config.dart' as config;
 import 'package:simpleshare/core/json_read.dart';
@@ -11,6 +12,8 @@ import 'package:simpleshare/core/protocol/models.dart';
 import 'package:simpleshare/core/publiclink/link_format.dart';
 import 'package:simpleshare/core/store/json_file.dart';
 import 'package:simpleshare/core/sync/scheduler.dart';
+
+export 'package:simpleshare/app/platform_caps.dart';
 
 /// Wohin empfangene Bilder/Videos bzw. Dateien gehen (PLAN D11, D31).
 enum SavePlace {
@@ -31,9 +34,6 @@ enum WifiBackground { never, trusted, always }
 
 /// Hell, dunkel oder wie das System (UX S3).
 enum ThemeChoice { system, light, dark }
-
-/// Nur Android hat eine Galerie (macOS/Linux: speichern dort ablehnen).
-bool hasGallery(DevicePlatform platform) => platform == DevicePlatform.android;
 
 /// Wählbare Orte für Bilder und Videos auf [platform].
 List<SavePlace> mediaPlaces(DevicePlatform platform) => <SavePlace>[
@@ -106,7 +106,7 @@ class AppSettings {
     webdavMaxBytes: config.webdavMaxBytesDefault,
     browserSendMaxBytes: config.browserSendMaxBytesDefault,
     copyTextAutomatically: true,
-    offerImageCopy: true,
+    offerImageCopy: hasImageClipboard(platform),
     mediaPlace: SavePlace.downloads,
     filePlace: SavePlace.downloads,
     textAsksRecipient: false,
@@ -183,7 +183,7 @@ class AppSettings {
       ),
       pollMinutes: pollMinutes,
       copyTextAutomatically: readField<bool>(json, 'copyTextAutomatically'),
-      offerImageCopy: readField<bool>(json, 'offerImageCopy'),
+      offerImageCopy: offerImageCopyOn(readField<bool>(json, 'offerImageCopy'), platform),
       mediaPlace: mediaPlace,
       filePlace: filePlace,
       textAsksRecipient: readField<bool>(json, 'textAsksRecipient'),

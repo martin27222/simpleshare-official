@@ -6,7 +6,8 @@ import 'package:simpleshare/core/json_read.dart';
 import 'package:simpleshare/core/protocol/models.dart';
 
 /// Eintrag einer WLAN-Schnittstelle: entweder `wifiUnreadable` (Grund) oder `ssid` + Sicherung
-/// (Android/macOS: `wifiSecurity`; Linux: `wifiFlags`, `wifiWpaFlags`, `wifiRsnFlags`).
+/// (Android/macOS: `wifiSecurity`; Linux: `wifiFlags`, `wifiWpaFlags`, `wifiRsnFlags`;
+/// Windows: `wifiAuth`, `wifiEncrypted`).
 WifiName readWifi(Map<String, Object?> entry, DevicePlatform platform) {
   if (entry.containsKey('wifiUnreadable')) {
     return UnreadableWifi(readEnum(entry, 'wifiUnreadable', WifiUnreadable.values));
@@ -19,6 +20,10 @@ WifiName readWifi(Map<String, Object?> entry, DevicePlatform platform) {
       flags: readField<int>(entry, 'wifiFlags'),
       wpa: readField<int>(entry, 'wifiWpaFlags'),
       rsn: readField<int>(entry, 'wifiRsnFlags'),
+    ),
+    DevicePlatform.windows => windowsSecurity(
+      auth: readField<int>(entry, 'wifiAuth'),
+      encrypted: readField<bool>(entry, 'wifiEncrypted'),
     ),
   };
   // WHY leerer Name = nicht lesbar: so melden Systeme ein verborgenes oder geschwärztes WLAN.
@@ -79,3 +84,18 @@ WifiSecurity linuxSecurity({required int flags, required int wpa, required int r
   }
   return flags & _nmPrivacy != 0 ? WifiSecurity.wep : WifiSecurity.open;
 }
+
+/// Windows: `DOT11_AUTH_ALGORITHM` (wlantypes.h) + `bSecurityEnabled` der aktuellen Verbindung.
+/// WHY [encrypted]: „offen" mit Verschlüsselung ist WEP mit offener Anmeldung.
+WifiSecurity windowsSecurity({required int auth, required bool encrypted}) => switch (auth) {
+  1 => encrypted ? WifiSecurity.wep : WifiSecurity.open,
+  // SHARED_KEY
+  2 => WifiSecurity.wep,
+  // WPA_PSK, RSNA_PSK (WPA2-Personal), WPA3_SAE
+  4 || 7 || 9 => WifiSecurity.personal,
+  // WPA, RSNA (WPA2-Enterprise), WPA3_ENT_192, WPA3_ENT
+  3 || 6 || 8 || 11 => WifiSecurity.enterprise,
+  10 => WifiSecurity.owe,
+  // WPA_NONE (Ad-hoc), Hersteller-eigene (ab 0x80000000), Künftiges
+  _ => WifiSecurity.unknown,
+};

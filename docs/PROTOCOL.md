@@ -52,7 +52,8 @@ KDF-Parameter aus `group.json` werden nur in festen Grenzen angenommen (`config.
 - **Kodierung in JSON:** Zeiten = Millisekunden seit 1970 (UTC, ganze Zahl) | Bytes = base64 | IDs = hex | fehlender Wert = `null` (Feld bleibt vorhanden).
 
 ## 4. Formate (body)
-**DeviceRecord:** `{id, name, platform: "android"|"macos"|"linux", publicKey, createdAt, approvedBy, approvalSig}`
+**DeviceRecord:** `{id, name, platform: "android"|"macos"|"linux"|"windows", publicKey, createdAt, approvedBy, approvalSig}`
+- Unbekannte `platform` (Gerät einer neueren Version) → Eintrag gilt als unlesbar, das Gerät fehlt bis zum Update in der Liste.
 - `approvalSig` = Ed25519 des Geräts `approvedBy` über UTF-8(`ss/v1/approve/<id>`) ‖ publicKey (32 rohe Bytes).  Erstes Gerät der Gruppe: bestätigt sich selbst.  (PLAN D3)
 **Presence:** `{deviceId, port, addrs:[{ip, kind: "lan"|"tailnet"}], updatedAt}`
 - Höchstens 16 Adressen, `port` 1–65535, signiert vom Gerät selbst.  WHY Signatur: kein anderes Gruppenmitglied kann Sendungen zu sich umleiten.

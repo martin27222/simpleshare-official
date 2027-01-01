@@ -32,9 +32,13 @@ sealed class Shared {
 }
 
 final class SharedFiles extends Shared {
-  const SharedFiles(this.files, {this.fromClipboard = false});
+  const SharedFiles(this.files, {this.fromClipboard = false, this.skipped = 0});
 
+  /// Leer nur, wenn [skipped] > 0 (alles ausgelassen).
   final List<IncomingFile> files;
+
+  /// Einträge, die die Plattform nicht übernehmen konnte (Ordner, gesperrt, Pfad zu lang).
+  final int skipped;
 
   /// Bild aus der Zwischenablage (PLAN D14): der Empfänger bekommt es zum Kopieren.
   final bool fromClipboard;

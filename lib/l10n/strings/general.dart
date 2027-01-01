@@ -32,6 +32,8 @@ mixin _General {
 
   // --- Rückmeldungen ---
   String get clipboardEmpty;
+  String get clipboardEmptyOrImage;
+  String filesSkipped(int n);
   String get pickedFilesUnreadable;
   String get notSetUp;
 
@@ -93,6 +95,12 @@ mixin _GeneralDe on Strings {
       'eine Fehlermeldung.';
   @override
   String get clipboardEmpty => 'Zwischenablage ist leer';
+  @override
+  String get clipboardEmptyOrImage =>
+      'Zwischenablage ist leer oder enthält ein Bild. Bilder bitte als Datei senden.';
+  @override
+  String filesSkipped(int n) =>
+      '$n ${n == 1 ? 'Element' : 'Elemente'} nicht übernommen (Ordner, gesperrt oder Pfad zu lang).';
   @override
   String get pickedFilesUnreadable => 'Die gewählten Dateien ließen sich nicht übernehmen.';
   @override
@@ -156,6 +164,12 @@ mixin _GeneralEn on Strings {
       'error report.';
   @override
   String get clipboardEmpty => 'Clipboard is empty';
+  @override
+  String get clipboardEmptyOrImage =>
+      'Clipboard is empty or holds an image. Please send images as a file.';
+  @override
+  String filesSkipped(int n) =>
+      '$n ${n == 1 ? 'item' : 'items'} not taken (folder, locked or path too long).';
   @override
   String get pickedFilesUnreadable => 'The chosen files could not be read.';
   @override
